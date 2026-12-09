@@ -30,6 +30,17 @@ pub trait DocumentAccess: Send + Sync {
     /// # Errors
     /// [`ProviderError::Unavailable`] if the document cannot be written.
     fn write(&self, uri: &str, bytes: &[u8]) -> Result<(), ProviderError>;
+
+    /// The name of the cloud app that keeps the document and uploads it by its own schedule;
+    /// `None` for the system's own storage or when it cannot be told.
+    fn keeper(&self, _uri: &str) -> Option<String> {
+        None
+    }
+
+    /// Brings that app to the front; `false` if it would not open.
+    fn open_keeper(&self, _uri: &str) -> bool {
+        false
+    }
 }
 
 /// For platforms without documents: nothing can be reached.
@@ -132,6 +143,14 @@ impl ProviderKind for DocumentKind {
     fn location(&self, config: &ProviderConfig) -> Result<String, SetupError> {
         Self::uri(config).map(|_| "the file you chose on this phone".to_owned())
     }
+
+    fn keeper(&self, config: &ProviderConfig) -> Option<String> {
+        self.documents.keeper(Self::uri(config).ok()?)
+    }
+
+    fn open_keeper(&self, config: &ProviderConfig) -> bool {
+        Self::uri(config).is_ok_and(|uri| self.documents.open_keeper(uri))
+    }
 }
 
 /// A sync file that is a document (ADR-0029). The system gives no way to write only over a
@@ -214,6 +233,7 @@ mod tests {
     struct FakeDocuments {
         files: Mutex<HashMap<String, Vec<u8>>>,
         stale: Mutex<Option<Vec<u8>>>,
+        keeper: Option<String>,
     }
 
     impl FakeDocuments {
@@ -245,6 +265,14 @@ mod tests {
                 .unwrap()
                 .insert(uri.to_owned(), bytes.to_vec());
             Ok(())
+        }
+
+        fn keeper(&self, _uri: &str) -> Option<String> {
+            self.keeper.clone()
+        }
+
+        fn open_keeper(&self, _uri: &str) -> bool {
+            self.keeper.is_some()
         }
     }
 
@@ -337,6 +365,26 @@ mod tests {
 
     fn registry(documents: FakeDocuments) -> Arc<ProviderRegistry> {
         builtin_registry(Box::new(documents))
+    }
+
+    #[test]
+    fn a_document_kept_by_a_cloud_app_names_it_and_opens_it() {
+        let documents = FakeDocuments {
+            keeper: Some("OneDrive".to_owned()),
+            ..FakeDocuments::default()
+        };
+        let registry = registry(documents);
+        let config = SyncFile::Document(URI.to_owned()).config().unwrap();
+        assert_eq!(registry.keeper(&config).as_deref(), Some("OneDrive"));
+        assert!(registry.open_keeper(&config));
+    }
+
+    #[test]
+    fn a_document_in_the_systems_own_storage_has_no_keeper() {
+        let registry = registry(FakeDocuments::with(URI, b"x"));
+        let config = SyncFile::Document(URI.to_owned()).config().unwrap();
+        assert_eq!(registry.keeper(&config), None);
+        assert!(!registry.open_keeper(&config));
     }
 
     #[test]

@@ -76,6 +76,7 @@ pub(crate) fn sample_vault() -> VaultData {
         }],
         syncs: Vec::new(),
         placements: std::collections::BTreeMap::new(),
+        history: super::history::History::default(),
         extra: vault_extra,
     }
 }

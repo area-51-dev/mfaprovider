@@ -110,6 +110,14 @@ pub struct SyncTargetView {
     pub location: String,
     /// What accounts and folders without a place of their own follow.
     pub is_default: bool,
+    /// Unix milliseconds of this target's last sync that worked since unlock.
+    #[ts(type = "number | null")]
+    pub last_synced_ms: Option<i64>,
+    /// Set while this target's latest sync has failed.
+    pub problem: Option<SyncProblemView>,
+    /// The app that keeps the file and uploads it by its own schedule, so a sync only hands
+    /// the file to it (ADR-0029). `None` when the file is in the system's own storage.
+    pub kept_by: Option<String>,
 }
 
 #[derive(Debug, Serialize, TS)]

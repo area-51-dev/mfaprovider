@@ -65,6 +65,31 @@ describe("pulling down to sync", () => {
     expect(await screen.findByText("Could not sync: Work.")).toHaveClass("text-destructive");
   });
 
+  it("says a write into a cloud app's folder is only handed over, and opens that app", async () => {
+    const api = open(true, {
+      syncNow: vi.fn().mockResolvedValue({ failed: [], wrote: true }),
+      syncStatus: vi.fn().mockResolvedValue({
+        targets: [{ id: "t1", name: "Sync", kept_by: "OneDrive" }],
+      }),
+    });
+    pull(120);
+    expect(await screen.findByText(/Saved to OneDrive on this phone/)).not.toHaveClass(
+      "text-green-600",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open OneDrive" }));
+    expect(api.syncOpenKeeper).toHaveBeenCalledWith("t1");
+  });
+
+  it("says plain 'Synced.' for a write into storage no cloud app keeps", async () => {
+    open(true, {
+      syncNow: vi.fn().mockResolvedValue({ failed: [], wrote: true }),
+      syncStatus: vi.fn().mockResolvedValue({ targets: [{ id: "t1", kept_by: null }] }),
+    });
+    pull(120);
+    expect(await screen.findByText("Synced.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Open/ })).not.toBeInTheDocument();
+  });
+
   it("is amber when the round worked but has a warning", async () => {
     open(true, {
       syncNow: vi.fn().mockResolvedValue({ failed: [], older_than_seen: true }),

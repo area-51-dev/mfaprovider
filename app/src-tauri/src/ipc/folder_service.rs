@@ -40,6 +40,47 @@ pub struct FolderMergeView {
     pub similar: Vec<Vec<String>>,
 }
 
+/// One of several accounts that hold the same code: names only, never a secret.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct LookAlikeAccount {
+    pub id: String,
+    /// Issuer and account name as the list shows them.
+    pub name: String,
+    /// The folder it is in; none for an account outside any folder.
+    pub folder: Option<String>,
+    /// The name of the sync that keeps it; none when it stays on this device only.
+    pub source: Option<String>,
+    /// When it was last edited, in milliseconds since 1970.
+    #[ts(type = "number")]
+    pub edited_ms: i64,
+    /// Something newer equals it in everything the person can see.
+    pub older_copy: bool,
+}
+
+/// One of several folders with the same name.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct LookAlikeFolder {
+    pub id: String,
+    pub name: String,
+    pub account_count: u32,
+    /// The name of the sync that keeps it; none when it stays on this device only.
+    pub source: Option<String>,
+    /// When it was last edited, in milliseconds since 1970.
+    #[ts(type = "number")]
+    pub edited_ms: i64,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct LookAlikesView {
+    /// Groups of accounts that produce the same codes.
+    pub accounts: Vec<Vec<LookAlikeAccount>>,
+    /// Groups of folders with one name under one parent.
+    pub folders: Vec<Vec<LookAlikeFolder>>,
+}
+
 #[derive(Debug, Deserialize, TS)]
 #[ts(export)]
 pub struct NewFolderRequest {
@@ -121,6 +162,67 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
             accounts_moved: u32::try_from(plan.accounts_moved).unwrap_or(u32::MAX),
             identical: texts(&plan.identical),
             similar: plan.similar.iter().map(|group| texts(group)).collect(),
+        })
+    }
+
+    /// What the vault holds twice, so the list can warn about it (TASK-0051).
+    pub fn look_alikes(&mut self) -> Result<LookAlikesView, IpcError> {
+        self.require_unlocked()?;
+        let data = self.session.data()?;
+        let found = data.look_alikes();
+        let older_copies = data.older_exact_copies();
+        let folder_name = |id: EntryId| {
+            data.folders
+                .iter()
+                .find(|folder| folder.id == id)
+                .map(|folder| folder.name.clone())
+        };
+        let source_name = |target: Option<mfa_core::vault::SyncId>| {
+            let target = target?;
+            data.syncs
+                .iter()
+                .find(|sync| sync.sync_id == target)
+                .map(|sync| sync.name.clone())
+        };
+        let account = |id: &EntryId| {
+            data.entry(*id).map(|entry| LookAlikeAccount {
+                id: id.to_string(),
+                name: entry.label(),
+                folder: entry.folder.and_then(folder_name),
+                source: source_name(data.target_of_entry(entry)),
+                edited_ms: entry.updated_at,
+                older_copy: older_copies.contains(id),
+            })
+        };
+        let folder = |id: &EntryId| {
+            data.folders
+                .iter()
+                .find(|folder| folder.id == *id)
+                .map(|folder| LookAlikeFolder {
+                    id: id.to_string(),
+                    name: folder.name.clone(),
+                    account_count: u32::try_from(
+                        data.entries
+                            .iter()
+                            .filter(|entry| entry.folder == Some(*id))
+                            .count(),
+                    )
+                    .unwrap_or(u32::MAX),
+                    source: source_name(data.target_of_folder(*id)),
+                    edited_ms: folder.updated_at,
+                })
+        };
+        Ok(LookAlikesView {
+            accounts: found
+                .accounts
+                .iter()
+                .map(|ids| ids.iter().filter_map(account).collect())
+                .collect(),
+            folders: found
+                .folders
+                .iter()
+                .map(|ids| ids.iter().filter_map(folder).collect())
+                .collect(),
         })
     }
 
@@ -207,6 +309,102 @@ mod tests {
         let entries = service.list_entries().unwrap();
         assert_eq!(entries[0].folder_id.as_deref(), Some(folder.as_str()));
         assert_eq!(entries[1].folder_id, None);
+    }
+
+    #[test]
+    fn doubled_accounts_and_folders_are_reported_by_name_without_secrets() {
+        let (mut service, _, _) = unlocked();
+        service.add_folder(work()).unwrap();
+        service.add_folder(work()).unwrap();
+        service.add_entry(totp_request("a")).unwrap();
+        service.add_entry(totp_request("b")).unwrap();
+
+        let found = service.look_alikes().unwrap();
+
+        assert_eq!(found.folders.len(), 1);
+        assert_eq!(found.folders[0].len(), 2);
+        assert_eq!(found.accounts.len(), 1);
+        assert_eq!(found.accounts[0].len(), 2);
+        assert_eq!(found.accounts[0][0].name, "Example · a");
+        assert_eq!(found.accounts[0][0].folder, None);
+        assert_eq!(found.accounts[0][0].source, None);
+    }
+
+    #[test]
+    fn a_doubled_account_says_which_folder_it_is_in_and_a_doubled_folder_how_full_it_is() {
+        let (mut service, _, _) = unlocked();
+        let first = service.add_folder(work()).unwrap();
+        service.add_folder(work()).unwrap();
+        let account = service.add_entry(totp_request("a")).unwrap();
+        service.add_entry(totp_request("b")).unwrap();
+        service.put_entry_in_folder(&account, Some(&first)).unwrap();
+
+        let found = service.look_alikes().unwrap();
+
+        let in_folder = found.accounts[0].iter().find(|a| a.id == account).unwrap();
+        assert_eq!(in_folder.folder.as_deref(), Some("Work"));
+        let counts: Vec<u32> = found.folders[0].iter().map(|f| f.account_count).collect();
+        assert_eq!(counts, [1, 0]);
+    }
+
+    #[test]
+    fn a_double_says_when_it_was_last_edited() {
+        let (mut service, _, clock) = unlocked();
+        service.add_entry(totp_request("a")).unwrap();
+        clock.advance_secs(60);
+        service.add_entry(totp_request("b")).unwrap();
+        service.add_folder(work()).unwrap();
+        clock.advance_secs(60);
+        service.add_folder(work()).unwrap();
+
+        let found = service.look_alikes().unwrap();
+
+        let accounts: Vec<i64> = found.accounts[0].iter().map(|a| a.edited_ms).collect();
+        assert_eq!(accounts, [1_700_000_000_000, 1_700_000_060_000]);
+        let folders: Vec<i64> = found.folders[0].iter().map(|f| f.edited_ms).collect();
+        assert_eq!(folders, [1_700_000_060_000, 1_700_000_120_000]);
+    }
+
+    #[test]
+    fn only_the_older_of_two_identical_accounts_is_marked_as_an_older_copy() {
+        let (mut service, _, clock) = unlocked();
+        let older = service.add_entry(totp_request("a")).unwrap();
+        clock.advance_secs(60);
+        let newer = service.add_entry(totp_request("a")).unwrap();
+
+        let found = service.look_alikes().unwrap();
+
+        let marked = |id: &str| {
+            found.accounts[0]
+                .iter()
+                .find(|a| a.id == id)
+                .unwrap()
+                .older_copy
+        };
+        assert!(marked(&older));
+        assert!(!marked(&newer));
+    }
+
+    #[test]
+    fn accounts_with_different_names_are_never_marked_as_older_copies() {
+        let (mut service, _, _) = unlocked();
+        service.add_entry(totp_request("a")).unwrap();
+        service.add_entry(totp_request("b")).unwrap();
+
+        let found = service.look_alikes().unwrap();
+
+        assert!(found.accounts[0].iter().all(|a| !a.older_copy));
+    }
+
+    #[test]
+    fn a_vault_without_doubles_reports_none() {
+        let (mut service, _, _) = unlocked();
+        service.add_folder(work()).unwrap();
+        service.add_entry(totp_request("a")).unwrap();
+
+        let found = service.look_alikes().unwrap();
+
+        assert!(found.accounts.is_empty() && found.folders.is_empty());
     }
 
     #[test]

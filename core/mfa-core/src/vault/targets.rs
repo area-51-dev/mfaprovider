@@ -119,7 +119,8 @@ impl VaultData {
         .of_folder(folder)
     }
 
-    pub(super) fn target_of_entry(&self, entry: &Entry) -> Option<SyncId> {
+    #[must_use]
+    pub fn target_of_entry(&self, entry: &Entry) -> Option<SyncId> {
         Resolver {
             data: self,
             default: self.default_target(),
@@ -187,6 +188,7 @@ impl VaultData {
             tombstones: self.tombstones.clone(),
             syncs: Vec::new(),
             placements: BTreeMap::new(),
+            history: super::history::History::default(),
             extra: self.extra.clone(),
         };
         self.entries = other_entries;

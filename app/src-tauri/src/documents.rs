@@ -21,6 +21,16 @@ struct PickReply {
     uri: String,
 }
 
+#[derive(Deserialize)]
+struct KeeperReply {
+    name: Option<String>,
+}
+
+#[derive(Serialize)]
+struct UriArgs<'a> {
+    uri: &'a str,
+}
+
 #[derive(Serialize)]
 struct PickArgs {
     purpose: &'static str,
@@ -124,6 +134,19 @@ mod android {
                 .run_mobile_plugin::<serde::de::IgnoredAny>("write", args)
                 .map(|_| ())
                 .map_err(|_| unavailable("the document cannot be written"))
+        }
+
+        fn keeper(&self, uri: &str) -> Option<String> {
+            self.0
+                .run_mobile_plugin::<KeeperReply>("keeper", UriArgs { uri })
+                .ok()
+                .and_then(|reply| reply.name)
+        }
+
+        fn open_keeper(&self, uri: &str) -> bool {
+            self.0
+                .run_mobile_plugin::<serde::de::IgnoredAny>("openKeeper", UriArgs { uri })
+                .is_ok()
         }
     }
 }

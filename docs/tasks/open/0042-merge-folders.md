@@ -25,3 +25,6 @@ Two folders (typically both "Work" after a join) can be merged into one, with du
 
 ## Next step
 User tries the merge on PC and phone. Then check the single-account move across targets.
+
+- 2026-12-06: User moved a folder on the phone from sync 1 (OneDrive) to sync 2, then added sync 2 on the PC: the PC showed the folder twice. Cause by design: a move recreates the folder under new ids and writes tombstones for the old ones into sync 1's file; the PC drops its old copy only after that file reaches it, and OneDrive uploads late. Not yet confirmed that the old copy disappears after the upload; a notice after joining a sync that brings same-name folders is proposed, not built.
+- 2026-12-07: Added a shell test for exactly that order (phone moves the folder, PC joins the new sync before reading the old file, then syncs): the PC ends with one folder and one account, so the move logic itself works. The cause on the PC is therefore not in the merge; check the PC's status per sync (TASK-0053) and whether sync 1's file there has the phone's latest write.

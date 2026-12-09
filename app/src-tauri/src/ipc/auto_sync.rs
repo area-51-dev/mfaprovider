@@ -9,6 +9,10 @@ const LONGEST_WAIT_MS: u64 = 30 * 60_000;
 pub const DEFAULT_INTERVAL_MINUTES: u32 = 5;
 pub const INTERVAL_CHOICES_MINUTES: [u32; 4] = [1, 5, 15, 30];
 
+use std::collections::HashMap;
+
+use mfa_core::vault::SyncId;
+
 use super::dto::SyncRoundView;
 use super::error::{IpcError, IpcErrorCode};
 
@@ -42,6 +46,15 @@ pub struct SyncHealth {
     /// Warnings of any round since the user last saw them.
     pub older_than_seen: bool,
     pub old_password_returned: bool,
+    /// How the latest sync of each target went.
+    pub targets: HashMap<SyncId, TargetHealth>,
+}
+
+/// How the syncs of one target have gone since unlock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TargetHealth {
+    pub last_good_unix_ms: Option<i64>,
+    pub problem: Option<Problem>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +85,31 @@ impl SyncHealth {
                     .problem
                     .map_or(now_unix_ms, |earlier| earlier.since_unix_ms);
                 self.problem = Some(Problem {
+                    code,
+                    since_unix_ms,
+                });
+            }
+        }
+    }
+
+    /// Notes how the sync of one target went; `failure` is the code of its error, if any.
+    pub fn record_target(
+        &mut self,
+        target: SyncId,
+        failure: Option<IpcErrorCode>,
+        now_unix_ms: i64,
+    ) {
+        let health = self.targets.entry(target).or_default();
+        match failure {
+            None => {
+                health.last_good_unix_ms = Some(now_unix_ms);
+                health.problem = None;
+            }
+            Some(code) => {
+                let since_unix_ms = health
+                    .problem
+                    .map_or(now_unix_ms, |earlier| earlier.since_unix_ms);
+                health.problem = Some(Problem {
                     code,
                     since_unix_ms,
                 });

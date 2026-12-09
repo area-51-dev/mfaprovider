@@ -37,6 +37,18 @@ pub trait ProviderKind: Send + Sync {
     /// # Errors
     /// As [`ProviderKind::open`].
     fn location(&self, config: &ProviderConfig) -> Result<String, SetupError>;
+
+    /// The name of the app that keeps the file and passes it on to the cloud by its own
+    /// schedule, if one does. A write only reaches that app, not the cloud.
+    fn keeper(&self, _config: &ProviderConfig) -> Option<String> {
+        None
+    }
+
+    /// Brings the keeping app to the front, so it can pass the file on. `false` if there is
+    /// none or it would not open.
+    fn open_keeper(&self, _config: &ProviderConfig) -> bool {
+        false
+    }
 }
 
 /// The kinds of storage this app can reach. Registering a kind again replaces the earlier one.
@@ -77,6 +89,19 @@ impl ProviderRegistry {
         self.kind_of(config)?.location(config)
     }
 
+    /// The app keeping the file, if any; `None` for an unknown kind too.
+    #[must_use]
+    pub fn keeper(&self, config: &ProviderConfig) -> Option<String> {
+        self.kind_of(config).ok()?.keeper(config)
+    }
+
+    /// Opens the keeping app; `false` if there is none, it would not open, or the kind is unknown.
+    #[must_use]
+    pub fn open_keeper(&self, config: &ProviderConfig) -> bool {
+        self.kind_of(config)
+            .is_ok_and(|kind| kind.open_keeper(config))
+    }
+
     fn kind_of(&self, config: &ProviderConfig) -> Result<&dyn ProviderKind, SetupError> {
         self.kinds
             .iter()
@@ -112,6 +137,63 @@ mod tests {
         fn location(&self, _config: &ProviderConfig) -> Result<String, SetupError> {
             Ok("in memory".to_owned())
         }
+    }
+
+    struct Kept;
+
+    impl ProviderKind for Kept {
+        fn kind(&self) -> &'static str {
+            "kept"
+        }
+
+        fn label(&self) -> &'static str {
+            "Kept"
+        }
+
+        fn open<'a>(
+            &'a self,
+            _config: &'a ProviderConfig,
+        ) -> Result<Box<dyn StorageProvider + 'a>, SetupError> {
+            Ok(Box::new(MemoryProvider::new()))
+        }
+
+        fn location(&self, _config: &ProviderConfig) -> Result<String, SetupError> {
+            Ok("kept".to_owned())
+        }
+
+        fn keeper(&self, _config: &ProviderConfig) -> Option<String> {
+            Some("SomeCloud".to_owned())
+        }
+
+        fn open_keeper(&self, _config: &ProviderConfig) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn a_kind_without_a_keeping_app_says_none_and_cannot_open_one() {
+        let mut registry = ProviderRegistry::new();
+        registry.register(Memory("Memory"));
+        assert_eq!(registry.keeper(&config("memory")), None);
+        assert!(!registry.open_keeper(&config("memory")));
+    }
+
+    #[test]
+    fn a_keeping_app_is_named_and_opened_through_its_kind() {
+        let mut registry = ProviderRegistry::new();
+        registry.register(Kept);
+        assert_eq!(
+            registry.keeper(&config("kept")).as_deref(),
+            Some("SomeCloud")
+        );
+        assert!(registry.open_keeper(&config("kept")));
+    }
+
+    #[test]
+    fn an_unknown_kind_has_no_keeper() {
+        let registry = ProviderRegistry::new();
+        assert_eq!(registry.keeper(&config("nothing")), None);
+        assert!(!registry.open_keeper(&config("nothing")));
     }
 
     fn config(kind: &str) -> ProviderConfig {

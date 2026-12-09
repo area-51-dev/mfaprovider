@@ -62,7 +62,9 @@ pub fn sync_now<S: Storage, C: Clock + Clone, R: Rng>(
     let mut view = SyncRoundView::from(RoundOutcome::default());
     let mut first_error = None;
     for status in &statuses {
-        match sync_target(access, &providers, status.id) {
+        let result = sync_target(access, &providers, status.id);
+        access.with(|service| service.target_ended(status.id, result.as_ref().err()));
+        match result {
             Ok(outcome) => combine(&mut view, outcome),
             Err(error) => {
                 view.failed.push(failure(status, &error));
@@ -76,6 +78,41 @@ pub fn sync_now<S: Storage, C: Clock + Clone, R: Rng>(
     };
     access.with(|service| service.round_ended(edits_at_start, &result));
     result
+}
+
+/// A fixed sentence for the history; nothing read from a file goes into it.
+fn failure_sentence(code: IpcErrorCode) -> &'static str {
+    match code {
+        IpcErrorCode::SyncFileMissing => "The sync file was not found.",
+        IpcErrorCode::SyncFileDamaged => "The sync file is damaged, or is not a sync file.",
+        IpcErrorCode::SyncFileNewer => "The sync file was written by a newer version of the app.",
+        IpcErrorCode::SyncOtherKey => "The sync file belongs to another sync; join it again.",
+        IpcErrorCode::SyncCannotOpen => "The sync password or secret did not open the file.",
+        IpcErrorCode::SyncBusy => "The file kept changing during the round.",
+        IpcErrorCode::SyncUnavailable => "The sync file could not be reached.",
+        IpcErrorCode::StorageFailed => "The vault could not be saved.",
+        _ => "The round failed.",
+    }
+}
+
+/// Syncs one target only, for its own button. Whether it worked is kept for that target's
+/// status; the device-wide status is left to full rounds.
+///
+/// # Errors
+/// The vault is locked, the target is unknown, or its sync failed.
+pub fn sync_target_now<S: Storage, C: Clock + Clone, R: Rng>(
+    access: &impl ServiceAccess<S, C, R>,
+    target: &str,
+) -> Result<SyncRoundView, IpcError> {
+    let target = parse_target(target)?;
+    let providers = access.with(|service| {
+        service.require_unlocked()?;
+        service.session.sync_provider(target)?;
+        Ok::<_, IpcError>(Arc::clone(&service.providers))
+    })?;
+    let result = sync_target(access, &providers, target);
+    access.with(|service| service.target_ended(target, result.as_ref().err()));
+    result.map(SyncRoundView::from)
 }
 
 /// Whether the file of one target holds changes this device has not merged. Nothing is
@@ -162,6 +199,18 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         self.health.record(result, now.unix_ms);
     }
 
+    fn target_ended(&mut self, target: SyncId, error: Option<&IpcError>) {
+        let now = self.now().unix_ms;
+        self.health
+            .record_target(target, error.map(|error| error.code), now);
+        if let Some(error) = error {
+            // The history is a convenience; a failure to note one must not hide the real error.
+            self.session
+                .note_sync_failure(target, failure_sentence(error.code))
+                .ok();
+        }
+    }
+
     /// Called every second by the shell's ticker. True when a round is due now: the caller then
     /// runs [`sync_now`] and afterwards [`Self::auto_sync_stopped`].
     pub fn auto_sync_due(&mut self) -> bool {
@@ -216,14 +265,28 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         self.require_unlocked()?;
         let mut targets = Vec::new();
         for status in self.session.sync_statuses()? {
-            let location = self
-                .providers
-                .location(&self.session.sync_provider(status.id)?)?;
+            let config = self.session.sync_provider(status.id)?;
+            let location = self.providers.location(&config)?;
             targets.push(SyncTargetView {
                 id: encode_target(status.id),
                 name: status.name,
                 location,
                 is_default: status.is_default,
+                last_synced_ms: self
+                    .health
+                    .targets
+                    .get(&status.id)
+                    .and_then(|health| health.last_good_unix_ms),
+                problem: self
+                    .health
+                    .targets
+                    .get(&status.id)
+                    .and_then(|health| health.problem)
+                    .map(|problem| SyncProblemView {
+                        code: problem.code,
+                        since_ms: problem.since_unix_ms,
+                    }),
+                kept_by: self.providers.keeper(&config),
             });
         }
         let auto = self.auto_sync_view(!targets.is_empty());
@@ -397,6 +460,17 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
     pub fn sync_set_default(&mut self, target: &str) -> Result<(), IpcError> {
         self.require_unlocked()?;
         Ok(self.session.set_default_sync(parse_target(target)?)?)
+    }
+
+    /// Brings the app that keeps this target's file to the front, so it can upload it.
+    pub fn sync_open_keeper(&mut self, target: &str) -> Result<(), IpcError> {
+        self.require_unlocked()?;
+        let config = self.session.sync_provider(parse_target(target)?)?;
+        if self.providers.open_keeper(&config) {
+            Ok(())
+        } else {
+            Err(IpcError::new(IpcErrorCode::Unsupported))
+        }
     }
 
     fn chosen_file(&self) -> Result<ProviderConfig, IpcError> {

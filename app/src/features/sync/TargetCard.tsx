@@ -7,6 +7,8 @@ import { describeError } from "@/ipc/error-message";
 import type { SyncTargetView } from "@/ipc/generated/SyncTargetView";
 
 import { ChosenFile } from "./ChosenFile";
+import { STATE_COLOR, STATE_ICON, targetAttention } from "./auto-status";
+import { KeeperNote } from "./KeeperNote";
 import { Problem } from "./Problem";
 import { ShowSyncSecret } from "./ShowSyncSecret";
 import { TurnOffSync } from "./TurnOffSync";
@@ -24,6 +26,21 @@ export function TargetCard({
 }) {
   const api = useApi();
   const [problem, setProblem] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const { kind, text } = targetAttention(target);
+  const StatusIcon = STATE_ICON[kind];
+
+  async function syncThis() {
+    setSyncing(true);
+    setProblem(null);
+    try {
+      await api.syncTargetNow(target.id);
+    } catch (error) {
+      setProblem(describeError(error));
+    }
+    setSyncing(false);
+    onChanged();
+  }
 
   async function makeDefault() {
     try {
@@ -46,6 +63,20 @@ export function TargetCard({
         )}
       </div>
       <ChosenFile file={target.location} />
+      <p className="flex items-center gap-2 text-sm" aria-label={`Status of ${target.name}`}>
+        <StatusIcon className={`size-4 shrink-0 ${STATE_COLOR[kind]}`} />
+        {text}
+      </p>
+      <Button
+        variant="outline"
+        className="self-start"
+        disabled={syncing}
+        aria-label={`Sync ${target.name} now`}
+        onClick={() => void syncThis()}
+      >
+        {syncing ? "Syncing…" : "Sync now"}
+      </Button>
+      <KeeperNote target={target} />
       <Problem text={problem} />
       <RenameTarget target={target} onRenamed={onChanged} />
       {canChooseDefault && !target.is_default && (

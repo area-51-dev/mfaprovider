@@ -21,11 +21,21 @@ import { DROP_ATTRIBUTE, useEntryDrag } from "./drag";
 import type { StartWith } from "./EntryForm";
 import { EntryRow } from "./EntryRow";
 import { allTags, filterEntries, filterFolders } from "./filter";
+import { type Doomed, LookAlikesNotice } from "./LookAlikesNotice";
 import { SelectionBar } from "./SelectionBar";
 import { useEntries } from "./useEntries";
 
 function copyWithConfiguredDelay(text: string): Promise<void> {
   return copyWithAutoClear(text, loadSettings().clipboardClearSeconds * 1000);
+}
+
+function deletedMessage(accounts: number, folders: number): string {
+  const counted = (count: number, noun: string) => count + ' ' + noun + (count === 1 ? '' : 's');
+  const parts = [
+    accounts > 0 ? counted(accounts, 'account') : null,
+    folders > 0 ? counted(folders, 'folder') : null,
+  ];
+  return 'Deleted ' + parts.filter(Boolean).join(' and ') + '.';
 }
 
 export type OpenFolder = [id: string | null, set: (id: string | null) => void];
@@ -164,6 +174,17 @@ export function EntryList({
     }, `Moved ${moving.length} ${moving.length === 1 ? "account" : "accounts"} to ${target}.`);
   };
 
+  function deleteLookAlikes({ accounts, folders: doomed }: Doomed) {
+    void run(async () => {
+      for (const id of accounts) {
+        await api.deleteEntry(id);
+      }
+      for (const id of doomed) {
+        await api.deleteFolder(id);
+      }
+    }, deletedMessage(accounts.length, doomed.length));
+  }
+
   function rows() {
     return visible.map((entry) => {
       return (
@@ -293,6 +314,13 @@ export function EntryList({
         <Button variant="outline" className="self-start" onClick={() => onEditFolder(null)}>
           New folder
         </Button>
+      )}
+      {!searching && open === null && (
+        <LookAlikesNotice
+          entries={entries}
+          folders={folders}
+          onDelete={deleteLookAlikes}
+        />
       )}
       {twins && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">

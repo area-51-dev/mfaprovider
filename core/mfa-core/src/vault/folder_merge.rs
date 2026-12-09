@@ -247,12 +247,12 @@ fn same_name(a: &Folder, b: &Folder) -> bool {
 }
 
 /// Whether two accounts produce the same codes.
-fn same_code_source(a: &Entry, b: &Entry) -> bool {
+pub(super) fn same_code_source(a: &Entry, b: &Entry) -> bool {
     a.otp_type == b.otp_type && a.secret.as_bytes() == b.secret.as_bytes() && a.params == b.params
 }
 
 /// Whether nothing the person can see tells two such accounts apart.
-fn looks_the_same(a: &Entry, b: &Entry) -> bool {
+pub(super) fn looks_the_same(a: &Entry, b: &Entry) -> bool {
     a.issuer == b.issuer
         && a.account == b.account
         && a.notes == b.notes

@@ -145,6 +145,8 @@ pub struct VaultData {
     /// Where this device keeps records the user has placed (ADR-0034); never shared. A record
     /// inside a folder follows the folder unless it has a place of its own.
     pub placements: BTreeMap<EntryId, Placement>,
+    /// What happened on this device (ADR-0043); never shared.
+    pub history: super::history::History,
     pub extra: Extra,
 }
 
@@ -160,6 +162,7 @@ impl VaultData {
             tombstones: Vec::new(),
             syncs: Vec::new(),
             placements: BTreeMap::new(),
+            history: super::history::History::default(),
             extra: Extra::new(),
         }
     }

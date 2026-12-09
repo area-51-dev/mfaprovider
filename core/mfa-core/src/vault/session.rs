@@ -12,6 +12,7 @@ use super::entries::{EntryChanges, EntryError, ImportOp, NewEntry};
 use super::error::VaultError;
 use super::folder_merge::FolderMergePlan;
 use super::folders::{FolderChanges, NewFolder};
+use super::history::EventKind;
 use super::kdf::KdfParams;
 use super::model::{EntryId, Placement, VaultData};
 use super::rng::Rng;
@@ -19,6 +20,8 @@ use super::storage::{Storage, StorageError};
 use crate::otp::OtpRegistry;
 use crate::password_strength::password_strength;
 
+#[cfg(test)]
+mod history_tests;
 mod sync_ops;
 
 pub use sync_ops::{
@@ -277,7 +280,12 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
     ) -> Result<EntryId, SessionError> {
         let id = EntryId::random(&mut self.rng);
         let now = self.clock.unix_ms();
-        self.try_edit(|data| data.add_entry(id, new, registry, now))?;
+        self.try_edit(|data| {
+            data.add_entry(id, new, registry, now)?;
+            let label = data.account_label(id);
+            data.note(now, EventKind::Account, format!("Added account {label}"));
+            Ok(())
+        })?;
         Ok(id)
     }
 
@@ -296,7 +304,20 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         registry: &OtpRegistry,
     ) -> Result<(), SessionError> {
         let now = self.clock.unix_ms();
-        self.try_edit(|data| data.apply_import(ops, registry, now))
+        let added = ops
+            .iter()
+            .filter(|op| matches!(op, ImportOp::Add { .. }))
+            .count();
+        let replaced = ops.len() - added;
+        self.try_edit(|data| {
+            data.apply_import(ops, registry, now)?;
+            data.note(
+                now,
+                EventKind::Account,
+                format!("Imported accounts: {added} added, {replaced} replaced"),
+            );
+            Ok(())
+        })
     }
 
     /// # Errors
@@ -308,14 +329,24 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         registry: &OtpRegistry,
     ) -> Result<(), SessionError> {
         let now = self.clock.unix_ms();
-        self.try_edit(|data| data.edit_entry(id, changes, registry, now))
+        self.try_edit(|data| {
+            data.edit_entry(id, changes, registry, now)?;
+            let label = data.account_label(id);
+            data.note(now, EventKind::Account, format!("Edited account {label}"));
+            Ok(())
+        })
     }
 
     /// # Errors
     /// As [`VaultData::delete_entry`], plus those of [`VaultSession::edit`].
     pub fn delete_entry(&mut self, id: EntryId) -> Result<(), SessionError> {
         let now = self.clock.unix_ms();
-        self.try_edit(|data| data.delete_entry(id, now))
+        self.try_edit(|data| {
+            let label = data.account_label(id);
+            data.delete_entry(id, now)?;
+            data.note(now, EventKind::Account, format!("Deleted account {label}"));
+            Ok(())
+        })
     }
 
     /// Makes a folder under a fresh random id and saves.
@@ -325,7 +356,12 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
     pub fn add_folder(&mut self, new: NewFolder) -> Result<EntryId, SessionError> {
         let id = EntryId::random(&mut self.rng);
         let now = self.clock.unix_ms();
-        self.try_edit(|data| data.add_folder(id, new, now))?;
+        let name = new.name.clone();
+        self.try_edit(|data| {
+            data.add_folder(id, new, now)?;
+            data.note(now, EventKind::Folder, format!("Added folder {name}"));
+            Ok(())
+        })?;
         Ok(id)
     }
 
@@ -333,14 +369,34 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
     /// As [`VaultData::edit_folder`], plus those of [`VaultSession::edit`].
     pub fn edit_folder(&mut self, id: EntryId, changes: FolderChanges) -> Result<(), SessionError> {
         let now = self.clock.unix_ms();
-        self.try_edit(|data| data.edit_folder(id, changes, now))
+        self.try_edit(|data| {
+            let before = data.folder_label(id);
+            data.edit_folder(id, changes, now)?;
+            let after = data.folder_label(id);
+            let text = if before == after {
+                format!("Edited folder {after}")
+            } else {
+                format!("Renamed folder {before} to {after}")
+            };
+            data.note(now, EventKind::Folder, text);
+            Ok(())
+        })
     }
 
     /// # Errors
     /// As [`VaultData::delete_folder`], plus those of [`VaultSession::edit`].
     pub fn delete_folder(&mut self, id: EntryId) -> Result<(), SessionError> {
         let now = self.clock.unix_ms();
-        self.try_edit(|data| data.delete_folder(id, now))
+        self.try_edit(|data| {
+            let name = data.folder_label(id);
+            data.delete_folder(id, now)?;
+            data.note(
+                now,
+                EventKind::Folder,
+                format!("Deleted folder {name}; its accounts stay"),
+            );
+            Ok(())
+        })
     }
 
     /// # Errors
@@ -362,14 +418,40 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         drop: &[EntryId],
     ) -> Result<(), SessionError> {
         let now = self.clock.unix_ms();
-        self.try_edit_drawing(|data, rng| data.merge_folders(source, into, drop, now, rng))
+        self.try_edit_drawing(|data, rng| {
+            let (from, to) = (data.folder_label(source), data.folder_label(into));
+            data.merge_folders(source, into, drop, now, rng)?;
+            data.note(
+                now,
+                EventKind::Folder,
+                format!("Merged folder {from} into {to}"),
+            );
+            Ok(())
+        })
     }
 
     /// # Errors
     /// As [`VaultData::place_folder`], plus those of [`VaultSession::edit`].
     pub fn place_folder(&mut self, id: EntryId, to: Placement) -> Result<(), SessionError> {
         let now = self.clock.unix_ms();
-        self.try_edit_drawing(|data, rng| data.place_folder(id, to, now, rng))
+        self.try_edit_drawing(|data, rng| {
+            let name = data.folder_label(id);
+            data.place_folder(id, to, now, rng)?;
+            let place = match to {
+                Placement::Local => "this device only".to_owned(),
+                Placement::Target(target) => data
+                    .syncs
+                    .iter()
+                    .find(|sync| sync.sync_id == target)
+                    .map_or_else(|| "a sync".to_owned(), |sync| format!("sync {}", sync.name)),
+            };
+            data.note(
+                now,
+                EventKind::Folder,
+                format!("Moved folder {name} to {place}"),
+            );
+            Ok(())
+        })
     }
 
     /// # Errors
@@ -380,7 +462,21 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         folder: Option<EntryId>,
     ) -> Result<(), SessionError> {
         let now = self.clock.unix_ms();
-        self.try_edit(|data| data.put_entry_in_folder(id, folder, now))
+        self.try_edit(|data| {
+            data.put_entry_in_folder(id, folder, now)?;
+            let label = data.account_label(id);
+            let text = match folder {
+                Some(folder) => {
+                    format!(
+                        "Moved account {label} into folder {}",
+                        data.folder_label(folder)
+                    )
+                }
+                None => format!("Moved account {label} out of its folder"),
+            };
+            data.note(now, EventKind::Account, text);
+            Ok(())
+        })
     }
 
     /// # Errors
@@ -477,10 +573,14 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         kdf: KdfParams,
     ) -> Result<(), SessionError> {
         self.enforce_idle_timeout();
+        let now = self.clock.unix_ms();
         let unlocked = self.unlocked.as_mut().ok_or(SessionError::Locked)?;
         check_strength(new)?;
         let file = self.storage.read()?.ok_or(SessionError::NoVault)?;
         container::open(current, &file)?;
+        unlocked
+            .data
+            .note(now, EventKind::Vault, "Changed the device password");
         let (vault, rekeyed) = container::create(new, &unlocked.data, kdf, &mut self.rng)?;
         Self::keep_old_copy(unlocked, &mut self.storage)?;
         self.storage.write(&rekeyed)?;

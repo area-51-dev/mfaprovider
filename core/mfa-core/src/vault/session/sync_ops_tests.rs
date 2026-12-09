@@ -885,6 +885,9 @@ fn the_device_stays_unless_the_file_there_opens_with_its_keys() {
 #[path = "sync_targets_tests.rs"]
 mod several_targets;
 
+#[path = "sync_history_tests.rs"]
+mod history;
+
 #[test]
 fn another_devices_write_is_seen_without_merging_anything() {
     let mut pair = pair();

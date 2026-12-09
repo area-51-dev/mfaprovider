@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { useApi } from "@/ipc/api-context";
 import { describeError } from "@/ipc/error-message";
 import type { SyncRoundView } from "@/ipc/generated/SyncRoundView";
@@ -12,6 +13,8 @@ import { usePullToSync } from "./usePullToSync";
 interface Message {
   kind: AttentionKind;
   text: string;
+  /** The cloud app that still has to upload what this round wrote. */
+  keeper?: { target: string; app: string };
 }
 
 function outcomeOf(round: SyncRoundView): Message {
@@ -35,11 +38,33 @@ export function PullToSync({ enabled }: { enabled: boolean }) {
     setRunning(true);
     setOutcome(null);
     try {
-      setOutcome(outcomeOf(await api.syncNow()));
+      const round = await api.syncNow();
+      setOutcome((await handedOver(round)) ?? outcomeOf(round));
     } catch (error) {
       setOutcome({ kind: "error", text: describeError(error) });
     }
     setRunning(false);
+  }
+
+  /** A round that worked and wrote into a cloud app's folder has not reached the cloud yet. */
+  async function handedOver(round: SyncRoundView): Promise<Message | null> {
+    if (!round.wrote || outcomeOf(round).kind !== "ok") return null;
+    const { targets } = await api.syncStatus();
+    const kept = targets.find((target) => target.kept_by);
+    if (!kept?.kept_by) return null;
+    return {
+      kind: "pending",
+      text: `Saved to ${kept.kept_by} on this phone. It uploads on its own schedule.`,
+      keeper: { target: kept.id, app: kept.kept_by },
+    };
+  }
+
+  async function openKeeper(keeper: { target: string }) {
+    try {
+      await api.syncOpenKeeper(keeper.target);
+    } catch (error) {
+      setOutcome({ kind: "error", text: describeError(error) });
+    }
   }
 
   const pull = usePullToSync(() => void sync(), enabled && !running);
@@ -52,9 +77,15 @@ export function PullToSync({ enabled }: { enabled: boolean }) {
         : outcome;
 
   if (message === null) return null;
+  const keeper = message.keeper;
   return (
-    <p aria-live="polite" className={cn("text-center text-sm font-bold", STATE_COLOR[message.kind])}>
-      {message.text}
-    </p>
+    <div aria-live="polite" className="flex flex-col items-center gap-1">
+      <p className={cn("text-center text-sm font-bold", STATE_COLOR[message.kind])}>{message.text}</p>
+      {keeper && (
+        <Button variant="outline" size="sm" onClick={() => void openKeeper(keeper)}>
+          Open {keeper.app}
+        </Button>
+      )}
+    </div>
   );
 }

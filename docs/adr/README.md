@@ -41,3 +41,6 @@
 | [0038](0038-background-sync-without-keys.md) | Short visits: no wait screen; seal the upload on locking; fetch encrypted files without keys; merge at unlock | accepted |
 | [0039](0039-merging-folders.md) | Merge two folders: pick the one that stays, preview, drop identical accounts, ask about near-duplicates | accepted |
 | [0040](0040-ignore-bytes-after-the-sync-file.md) | A sync file ends where its header says; later bytes are ignored; the phone truncates and reads back | accepted |
+| [0041](0041-say-who-keeps-the-sync-file.md) | Say which app keeps the sync file, and open it on request | accepted |
+| [0042](0042-device-counts-in-the-sync-file.md) | Device counts in the sync file: joined and current masks inside the body | rejected |
+| [0043](0043-activity-history.md) | Activity history kept inside the encrypted vault, per device | accepted |

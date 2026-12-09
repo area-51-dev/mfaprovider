@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use sha2::{Digest, Sha256};
 
+use super::changes::{Changes, Roster};
 use super::model::{Entry, EntryId, Extra, Folder, Tombstone, VaultData};
 
 const COUNTER: &str = "counter";
@@ -18,6 +19,10 @@ pub struct Merged {
     pub data: VaultData,
     pub local_changed: bool,
     pub remote_changed: bool,
+    /// What the merge changed in the local copy, by name.
+    pub came_in: Changes,
+    /// What the merge added to or changed in the remote copy, by name.
+    pub went_out: Changes,
 }
 
 /// What one copy, or the merge so far, knows about one id.
@@ -32,6 +37,7 @@ enum Record {
 pub fn merge(local: VaultData, remote: VaultData) -> Merged {
     let local_before = Summary::of(&local);
     let remote_before = Summary::of(&remote);
+    let (local_roster, remote_roster) = (Roster::of(&local), Roster::of(&remote));
     let local_order: Vec<EntryId> = local.entries.iter().map(|entry| entry.id).collect();
     let local_folder_order: Vec<EntryId> = local.folders.iter().map(|folder| folder.id).collect();
 
@@ -66,10 +72,14 @@ pub fn merge(local: VaultData, remote: VaultData) -> Merged {
         // Settings of this device; whatever the other copy holds is not ours to take.
         syncs: local.syncs,
         placements: local.placements,
+        history: local.history,
         extra,
     };
     let after = Summary::of(&data);
+    let merged_roster = Roster::of(&data);
     Merged {
+        came_in: local_roster.changes_to(&merged_roster),
+        went_out: remote_roster.changes_to(&merged_roster),
         local_changed: after != local_before,
         remote_changed: after != remote_before,
         data,
@@ -302,7 +312,7 @@ impl Summary {
     }
 }
 
-fn digest(entry: &Entry) -> [u8; 32] {
+pub(super) fn digest(entry: &Entry) -> [u8; 32] {
     let mut hasher = Sha256::new();
     let mut field = |bytes: &[u8]| {
         hasher.update((bytes.len() as u64).to_le_bytes());
@@ -335,7 +345,7 @@ fn digest(entry: &Entry) -> [u8; 32] {
     hasher.finalize().into()
 }
 
-fn folder_digest(folder: &Folder) -> [u8; 32] {
+pub(super) fn folder_digest(folder: &Folder) -> [u8; 32] {
     let mut hasher = Sha256::new();
     let mut field = |bytes: &[u8]| {
         hasher.update((bytes.len() as u64).to_le_bytes());

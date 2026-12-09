@@ -10,6 +10,8 @@ import type { EntryChangesRequest } from "./generated/EntryChangesRequest";
 import type { EntryView } from "./generated/EntryView";
 import type { FolderChangesRequest } from "./generated/FolderChangesRequest";
 import type { FolderMergeView } from "./generated/FolderMergeView";
+import type { HistoryEventView } from "./generated/HistoryEventView";
+import type { LookAlikesView } from "./generated/LookAlikesView";
 import type { FolderView } from "./generated/FolderView";
 import type { ImportChoice } from "./generated/ImportChoice";
 import type { NewFolderRequest } from "./generated/NewFolderRequest";
@@ -116,6 +118,8 @@ export const ipc = {
   syncTurnOff: (target: string, devicePassword: string, keepRecords: boolean) =>
     call<void>("sync_turn_off", { target, devicePassword, keepRecords }),
   syncRename: (target: string, name: string) => call<void>("sync_rename", { target, name }),
+  syncTargetNow: (target: string) => call<SyncRoundView>("sync_target_now", { target }),
+  syncOpenKeeper: (target: string) => call<void>("sync_open_keeper", { target }),
   syncSetDefault: (target: string) => call<void>("sync_set_default", { target }),
   setAutoSync: (enabled: boolean, intervalMinutes: number) =>
     call<void>("set_auto_sync", { enabled, intervalMinutes }),
@@ -133,6 +137,9 @@ export const ipc = {
   addFolder: (request: NewFolderRequest) => call<string>("add_folder", { request }),
   editFolder: (id: string, request: FolderChangesRequest) =>
     call<void>("edit_folder", { id, request }),
+  lookAlikes: () => call<LookAlikesView>("look_alikes"),
+  history: () => call<HistoryEventView[]>("history"),
+  clearHistory: () => call<void>("clear_history"),
   previewFolderMerge: (source: string, into: string) =>
     call<FolderMergeView>("preview_folder_merge", { source, into }),
   mergeFolders: (source: string, into: string, drop: string[]) =>

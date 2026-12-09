@@ -1,5 +1,8 @@
+import { CircleAlert, CircleCheck, RefreshCw, RefreshCwOff, TriangleAlert } from "lucide-react";
+
 import { describeCode } from "@/ipc/error-message";
 import type { AutoSyncView } from "@/ipc/generated/AutoSyncView";
+import type { SyncTargetView } from "@/ipc/generated/SyncTargetView";
 
 export const AUTO_SYNC_INTERVALS_MINUTES = [1, 5, 15, 30] as const;
 
@@ -16,6 +19,15 @@ export const STATE_COLOR: Record<AttentionKind, string> = {
   warning: "text-amber-600 dark:text-amber-400",
   off: "",
   pending: "",
+};
+
+/** One icon per state, wherever sync state is shown. */
+export const STATE_ICON: Record<AttentionKind, typeof RefreshCw> = {
+  ok: CircleCheck,
+  error: CircleAlert,
+  warning: TriangleAlert,
+  off: RefreshCwOff,
+  pending: RefreshCw,
 };
 
 export interface Attention {
@@ -47,6 +59,20 @@ export function attentionOf(auto: AutoSyncView): Attention {
     };
   }
   return { kind: "pending", text: "Changes on this device are not synced yet." };
+}
+
+/** How the syncs of one target have gone since unlock. */
+export function targetAttention(target: SyncTargetView): Attention {
+  if (target.problem) {
+    return {
+      kind: "error",
+      text: `Not working since ${timeOfDay(target.problem.since_ms)}. ${describeCode(target.problem.code)}`,
+    };
+  }
+  if (target.last_synced_ms !== null) {
+    return { kind: "ok", text: `Last synced at ${timeOfDay(target.last_synced_ms)}.` };
+  }
+  return { kind: "pending", text: "Not synced since this device was unlocked." };
 }
 
 export function lastSyncedText(auto: AutoSyncView): string {

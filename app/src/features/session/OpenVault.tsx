@@ -1,4 +1,4 @@
-import { Download, Info, Lock, Menu, RefreshCw, Settings } from "lucide-react";
+import { Download, History as HistoryIcon, Info, Lock, Menu, RefreshCw, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { BackButton } from "@/components/BackButton";
@@ -8,6 +8,7 @@ import { AddAccountScreen } from "@/features/entries/AddAccountScreen";
 import { EntryForm, type StartWith } from "@/features/entries/EntryForm";
 import { EntryList } from "@/features/entries/EntryList";
 import { FolderForm } from "@/features/folders/FolderForm";
+import { HistoryScreen } from "@/features/history/HistoryScreen";
 import { ImportScreen } from "@/features/import/ImportScreen";
 import { SideMenu } from "@/features/menu/SideMenu";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
@@ -33,6 +34,7 @@ type View =
   | { kind: "import" }
   | { kind: "about" }
   | { kind: "sync" }
+  | { kind: "history" }
   | { kind: "settings" };
 
 export function OpenVault({
@@ -82,6 +84,8 @@ export function OpenVault({
         return <ImportScreen onClose={backToList} />;
       case "sync":
         return <SyncScreen onClose={backToList} />;
+      case "history":
+        return <HistoryScreen onClose={backToList} />;
       case "settings":
         return <SettingsScreen theme={theme} onThemeChange={onThemeChange} onClose={backToList} />;
       case "add":
@@ -146,6 +150,7 @@ export function OpenVault({
           items={[
             { label: "Import", icon: Download, onSelect: () => goTo({ kind: "import" }) },
             { label: "Sync", icon: RefreshCw, onSelect: () => goTo({ kind: "sync" }) },
+            { label: "History", icon: HistoryIcon, onSelect: () => goTo({ kind: "history" }) },
             { label: "Settings", icon: Settings, onSelect: () => goTo({ kind: "settings" }) },
             { label: "About", icon: Info, onSelect: () => goTo({ kind: "about" }) },
           ]}

@@ -223,7 +223,14 @@ describe("OpenVault side menu", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Menu" }));
     const menu = await screen.findByRole("navigation", { name: "Menu" });
     const names = within(menu).getAllByRole("button").map((button) => button.textContent);
-    expect(names).toEqual(["Import", "Sync", "Settings", "About"]);
+    expect(names).toEqual(["Import", "Sync", "History", "Settings", "About"]);
+  });
+
+  it("opens the history from the menu", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Menu" }));
+    await userEvent.click(screen.getByRole("button", { name: "History" }));
+    expect(await screen.findByRole("region", { name: "History" })).toBeInTheDocument();
   });
 
   it("closes with Escape, the back button and a tap outside", async () => {

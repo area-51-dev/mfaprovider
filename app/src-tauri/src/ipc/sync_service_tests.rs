@@ -424,6 +424,15 @@ fn two_targets() -> TwoTargets {
 }
 
 #[test]
+fn a_file_on_a_computer_has_no_keeping_app_to_open() {
+    let mut two = two_targets();
+    let status = two.device.service.sync_status().unwrap();
+    assert!(status.targets.iter().all(|target| target.kept_by.is_none()));
+    let error = two.device.service.sync_open_keeper(&two.work).unwrap_err();
+    assert_eq!(error.code, IpcErrorCode::Unsupported);
+}
+
+#[test]
 fn several_targets_are_listed_with_the_first_as_the_default() {
     let mut two = two_targets();
     let status = two.device.service.sync_status().unwrap();
@@ -734,4 +743,116 @@ fn looking_at_an_unreachable_file_is_an_error_not_a_change() {
 fn looking_needs_an_unlocked_vault_and_a_known_target() {
     let mut first = device();
     assert!(sync_look(&mut first.service, "zz").is_err());
+}
+
+#[test]
+fn a_folder_moved_to_another_sync_is_dropped_by_a_device_that_joins_the_new_sync_first() {
+    let ((_one, first_path), (_two, second_path)) = (cloud(), cloud());
+    let (mut phone, mut computer) = (device(), device());
+    let first_secret = turn_on(&mut phone, &first_path);
+    let folder = phone.service.add_folder(folder_request("Work")).unwrap();
+    let account = phone.service.add_entry(totp_request("me")).unwrap();
+    phone
+        .service
+        .put_entry_in_folder(&account, Some(&folder))
+        .unwrap();
+    sync_now(&mut phone.service).unwrap();
+    join(&mut computer, &first_path, &first_secret);
+    sync_now(&mut computer.service).unwrap();
+    assert_eq!(computer.service.list_folders().unwrap().len(), 1);
+
+    let second_secret = turn_on(&mut phone, &second_path);
+    let second = phone.service.sync_status().unwrap().targets[1].id.clone();
+    phone.service.place_folder(&folder, Some(&second)).unwrap();
+    sync_now(&mut phone.service).unwrap();
+
+    join(&mut computer, &second_path, &second_secret);
+    assert_eq!(computer.service.list_folders().unwrap().len(), 2);
+    sync_now(&mut computer.service).unwrap();
+
+    assert_eq!(computer.service.list_folders().unwrap().len(), 1);
+    assert_eq!(computer.service.list_entries().unwrap().len(), 1);
+}
+
+fn sync_target_now(
+    service: &mut TestService,
+    target: &str,
+) -> Result<super::dto::SyncRoundView, super::error::IpcError> {
+    super::sync_service::sync_target_now(&Held(std::cell::RefCell::new(service)), target)
+}
+
+#[test]
+fn syncing_one_target_notes_it_for_that_target_only() {
+    let mut two = two_targets();
+    sync_target_now(&mut two.device.service, &two.work).unwrap();
+
+    let targets = two.device.service.sync_status().unwrap().targets;
+    assert_eq!(targets[0].last_synced_ms, None);
+    assert!(targets[1].last_synced_ms.is_some());
+    assert!(targets[1].problem.is_none());
+}
+
+#[test]
+fn a_target_that_cannot_be_synced_shows_its_own_problem_and_clears_it_when_it_works() {
+    let mut two = two_targets();
+    sync_target_now(&mut two.device.service, &two.work).unwrap();
+    let saved = fs::read(&two.work_path).unwrap();
+    fs::remove_file(&two.work_path).unwrap();
+
+    assert!(sync_target_now(&mut two.device.service, &two.work).is_err());
+    let targets = two.device.service.sync_status().unwrap().targets;
+    assert!(targets[1].problem.is_some());
+    assert!(targets[0].problem.is_none());
+
+    fs::write(&two.work_path, saved).unwrap();
+    sync_target_now(&mut two.device.service, &two.work).unwrap();
+    assert!(
+        two.device.service.sync_status().unwrap().targets[1]
+            .problem
+            .is_none()
+    );
+}
+
+#[test]
+fn a_failed_target_is_noted_in_the_history_with_a_reason_that_names_no_file() {
+    let mut two = two_targets();
+    fs::remove_file(&two.work_path).unwrap();
+
+    assert!(sync_target_now(&mut two.device.service, &two.work).is_err());
+
+    let events = two.device.service.history().unwrap();
+    let failed = events.iter().find(|e| e.text.ends_with(" failed")).unwrap();
+    assert_eq!(failed.kind, "sync");
+    assert_eq!(failed.lines, ["The sync file was not found."]);
+}
+
+#[test]
+fn a_round_is_noted_for_every_target_it_synced() {
+    let mut two = two_targets();
+    sync_now(&mut two.device.service).unwrap();
+
+    let events = two.device.service.history().unwrap();
+    let synced = events
+        .iter()
+        .filter(|e| e.text.starts_with("Synced "))
+        .count();
+    assert_eq!(synced, 2);
+}
+
+#[test]
+fn a_full_round_notes_every_target() {
+    let mut two = two_targets();
+    sync_now(&mut two.device.service).unwrap();
+
+    let targets = two.device.service.sync_status().unwrap().targets;
+    assert!(targets.iter().all(|target| target.last_synced_ms.is_some()));
+}
+
+#[test]
+fn a_made_up_target_cannot_be_synced() {
+    let mut two = two_targets();
+    assert_eq!(
+        code(sync_target_now(&mut two.device.service, "nonsense")),
+        IpcErrorCode::InvalidInput
+    );
 }

@@ -17,6 +17,7 @@ use zeroize::Zeroizing;
 use super::{SessionError, VaultSession};
 use crate::password_strength::password_strength;
 use crate::vault::clock::Clock;
+use crate::vault::history::{Event, EventKind};
 use crate::vault::kdf::KdfParams;
 use crate::vault::merge::merge;
 use crate::vault::model::{Entry, EntryId, VaultData};
@@ -315,7 +316,9 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         let (master_key, revision) = (state.master_key.clone(), state.highest_revision);
         let (mut local_changed, mut remote_changed) = (false, false);
         let target = state.sync_id;
+        let now = self.clock.unix_ms();
         self.change_for_sync(|data| {
+            let name = state.name.clone();
             data.add_target(state);
             let default = data.default_target();
             let (mut view, partition) = take(data).split_for(target, default);
@@ -324,6 +327,14 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             local_changed = merged.local_changed || dropped;
             remote_changed = merged.remote_changed;
             *data = partition.rejoin(merged.data);
+            data.history.record(Event::sync_round(
+                now,
+                "Joined sync",
+                &name,
+                &merged.came_in,
+                &merged.went_out,
+                &[],
+            ));
         })?;
         let upload = if remote_changed {
             Some(self.upload(target, &header, &master_key, revision)?)
@@ -349,6 +360,24 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         let highest = state.highest_revision;
         let opened = open_with_master_key(&state.sync_id, &state.master_key, file)?;
         Ok(opened.revision > highest)
+    }
+
+    /// Notes in the history that a round for `target` failed. `reason` is a fixed sentence,
+    /// never anything read from a file. The same failure again only renews the time, and only a
+    /// new line is saved.
+    ///
+    /// # Errors
+    /// [`SyncError::NotEnabled`], locked, or the vault cannot be saved.
+    pub fn note_sync_failure(&mut self, target: SyncId, reason: &str) -> Result<(), SyncError> {
+        let name = self.sync_state(target)?.name.clone();
+        let now = self.clock.unix_ms();
+        let event = Event::new(now, EventKind::Sync, format!("Sync {name} failed"))
+            .with_lines(vec![reason.to_owned()]);
+        let unlocked = self.unlocked.as_mut().ok_or(SessionError::Locked)?;
+        if unlocked.data.history.record_refreshing(event) {
+            self.save_now()?;
+        }
+        Ok(())
     }
 
     /// One sync round: merges what was read into the vault, saves it, and says what to write.
@@ -575,10 +604,12 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         } = open_with_master_key(&state.sync_id, &master_key, file)?;
         let seen = revision.max(highest);
 
+        let now = self.clock.unix_ms();
         let unlocked = self.unlocked.as_mut().ok_or(SessionError::Locked)?;
         let default = unlocked.data.default_target();
         let (view, partition) = take(&mut unlocked.data).split_for(target, default);
         let merged = merge(view, remote);
+        let (came_in, to_send) = (merged.came_in, merged.went_out);
         unlocked.data = partition.rejoin(merged.data);
         let mut must_save = merged.local_changed || unlocked.dirty;
         let mut old_password_returned = false;
@@ -589,6 +620,28 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             old_password_returned = sync.check_lock(&header.lock_id());
             must_save |= watched && !old_password_returned;
         }
+        let older_than_seen = revision < highest;
+        let mut notices = Vec::new();
+        if older_than_seen {
+            notices.push("The file is older than one seen before.");
+        }
+        if old_password_returned {
+            notices.push("The old sync password opens the file again.");
+        }
+        let event = Event::sync_round(
+            now,
+            "Synced",
+            &unlocked
+                .data
+                .sync_state(target)
+                .map(|sync| sync.name.clone())
+                .unwrap_or_default(),
+            &came_in,
+            &to_send,
+            &notices,
+        );
+        must_save |= !event.lines.is_empty();
+        unlocked.data.history.record_refreshing(event);
         if must_save {
             self.save_now()?;
         }
@@ -600,7 +653,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             report: SyncStep {
                 upload: None,
                 local_changed: merged.local_changed,
-                older_than_seen: revision < highest,
+                older_than_seen,
                 old_password_returned,
             },
         })

@@ -18,7 +18,10 @@ use super::dto::{
     SyncJoinPreview, SyncRoundView, SyncStatusView, VaultStatus,
 };
 use super::error::{IpcError, IpcErrorCode};
-use super::folder_service::{FolderChangesRequest, FolderMergeView, FolderView, NewFolderRequest};
+use super::folder_service::{
+    FolderChangesRequest, FolderMergeView, FolderView, LookAlikesView, NewFolderRequest,
+};
+use super::history_service::HistoryEventView;
 use super::service::{VaultService, decode_base64_file};
 use super::sync_file::DocumentAccess;
 use super::sync_service::{self, ServiceAccess};
@@ -230,6 +233,21 @@ pub async fn edit_folder(
 #[tauri::command]
 pub async fn delete_folder(state: State<'_, AppState>, id: String) -> Result<(), IpcError> {
     state.service().delete_folder(&id)
+}
+
+#[tauri::command]
+pub async fn history(state: State<'_, AppState>) -> Result<Vec<HistoryEventView>, IpcError> {
+    state.service().history()
+}
+
+#[tauri::command]
+pub async fn clear_history(state: State<'_, AppState>) -> Result<(), IpcError> {
+    state.service().clear_history()
+}
+
+#[tauri::command]
+pub async fn look_alikes(state: State<'_, AppState>) -> Result<LookAlikesView, IpcError> {
+    state.service().look_alikes()
 }
 
 #[tauri::command]
@@ -521,6 +539,19 @@ pub async fn set_auto_sync(
 pub async fn sync_warnings_seen(state: State<'_, AppState>) -> Result<(), IpcError> {
     state.service().sync_warnings_seen();
     Ok(())
+}
+
+#[tauri::command]
+pub async fn sync_target_now(
+    state: State<'_, AppState>,
+    target: String,
+) -> Result<SyncRoundView, IpcError> {
+    sync_service::sync_target_now(&*state, &target)
+}
+
+#[tauri::command]
+pub async fn sync_open_keeper(state: State<'_, AppState>, target: String) -> Result<(), IpcError> {
+    state.service().sync_open_keeper(&target)
 }
 
 #[tauri::command]

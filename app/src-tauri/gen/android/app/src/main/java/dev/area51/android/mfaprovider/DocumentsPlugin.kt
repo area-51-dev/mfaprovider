@@ -2,6 +2,7 @@ package dev.area51.android.mfaprovider
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ProviderInfo
 import android.net.Uri
 import android.util.Base64
 import androidx.activity.result.ActivityResult
@@ -39,6 +40,11 @@ class WriteArgs {
  * never sees a document address; only the Rust side does. What passes through here is the
  * encrypted sync file.
  */
+@InvokeArg
+class UriArgs {
+  lateinit var uri: String
+}
+
 @TauriPlugin
 class DocumentsPlugin(private val host: Activity) : Plugin(host) {
   /** purpose: "create" a file, or "open" one. */
@@ -119,6 +125,40 @@ class DocumentsPlugin(private val host: Activity) : Plugin(host) {
     }
   }
 
+  /**
+   * The cloud app that keeps the document, by name, or none for the system's own storage. A
+   * write only reaches that app; it uploads when it chooses (observed with OneDrive).
+   */
+  @Command
+  fun keeper(invoke: Invoke) {
+    val name = keeperOf(Uri.parse(invoke.parseArgs(UriArgs::class.java).uri))
+      ?.applicationInfo?.loadLabel(host.packageManager)?.toString()
+    invoke.resolve(JSObject().put("name", name))
+  }
+
+  /** Brings the keeping app to the front, so that it can pass the file on. */
+  @Command
+  fun openKeeper(invoke: Invoke) {
+    val uri = Uri.parse(invoke.parseArgs(UriArgs::class.java).uri)
+    val launch = keeperOf(uri)?.packageName?.let { host.packageManager.getLaunchIntentForPackage(it) }
+    if (launch == null) {
+      invoke.reject("no app keeps this document", "unavailable")
+      return
+    }
+    try {
+      host.startActivity(launch)
+      invoke.resolve()
+    } catch (failure: Exception) {
+      invoke.reject("the app would not open", "unavailable", failure)
+    }
+  }
+
+  private fun keeperOf(uri: Uri): ProviderInfo? {
+    val authority = uri.authority ?: return null
+    if (authority in SYSTEM_STORAGE) return null
+    return host.packageManager.resolveContentProvider(authority, 0)
+  }
+
   private fun replaceContent(uri: Uri, bytes: ByteArray) {
     val output = host.contentResolver.openOutputStream(uri, "wt")
       ?: throw FileNotFoundException("no output stream")
@@ -150,5 +190,11 @@ class DocumentsPlugin(private val host: Activity) : Plugin(host) {
   private companion object {
     const val SUGGESTED_NAME = "mfa-provider.mfasync"
     const val BUFFER_BYTES = 8192
+    val SYSTEM_STORAGE = setOf(
+      "com.android.externalstorage.documents",
+      "com.android.providers.downloads.documents",
+      "com.android.providers.media.documents",
+      "com.android.mtp.documents",
+    )
   }
 }

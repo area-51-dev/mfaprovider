@@ -7,6 +7,7 @@ use ciborium::Value;
 use zeroize::{Zeroize, Zeroizing};
 
 use super::error::VaultError;
+use super::history::{Event, EventKind, History};
 use super::migrate::{self, CURRENT_VERSION};
 use super::model::{Entry, EntryId, Extra, Folder, Placement, Tombstone, VaultData};
 use super::sync_secret::SyncSecret;
@@ -23,7 +24,7 @@ const FOLDER_TYPE: &str = "folder";
 const PAD_BLOCK: usize = 1024;
 const PAD_MARKER: u8 = 0x80;
 
-const PAYLOAD_KEYS: [&str; 7] = [
+const PAYLOAD_KEYS: [&str; 8] = [
     "v",
     "created_at",
     "updated_at",
@@ -31,7 +32,9 @@ const PAYLOAD_KEYS: [&str; 7] = [
     "tombstones",
     SYNC_KEY,
     PLACEMENTS_KEY,
+    HISTORY_KEY,
 ];
+const HISTORY_KEY: &str = "history";
 const SYNC_KEY: &str = "syncs";
 const PLACEMENTS_KEY: &str = "placements";
 const ENTRY_KEYS: [&str; 13] = [
@@ -87,6 +90,12 @@ pub(super) fn encode(data: &VaultData) -> Result<Zeroizing<Vec<u8>>, VaultError>
             ),
         );
     }
+    if !data.history.is_empty() {
+        fields.insert(
+            HISTORY_KEY.to_owned(),
+            Value::Array(data.history.events().iter().map(event_value).collect()),
+        );
+    }
     let tree = WipedOnDrop(map_value(fields, &data.extra));
     to_cbor(&tree.0)
 }
@@ -114,9 +123,16 @@ pub(super) fn decode_versioned(bytes: &[u8]) -> Result<(VaultData, i64), VaultEr
         .map(decode_placements)
         .transpose()?
         .unwrap_or_default();
+    let history = fields
+        .0
+        .remove(HISTORY_KEY)
+        .map(decode_history)
+        .transpose()?
+        .unwrap_or_default();
     let data = VaultData {
         syncs,
         placements,
+        history,
         ..decode_vault_fields(fields)?
     };
     Ok((data, version))
@@ -141,6 +157,7 @@ fn decode_vault_fields(mut fields: Fields) -> Result<VaultData, VaultError> {
         tombstones,
         syncs: Vec::new(),
         placements: BTreeMap::new(),
+        history: History::default(),
         extra: fields.into_extra(),
     })
 }
@@ -537,6 +554,51 @@ impl Fields {
 
 fn wrong_type(key: &str, expected: &str) -> VaultError {
     invalid(format!("`{key}` must be {expected}"))
+}
+
+fn event_value(event: &Event) -> Value {
+    let fields = BTreeMap::from([
+        ("at".to_owned(), int(event.at)),
+        ("kind".to_owned(), text(event.kind.code())),
+        ("text".to_owned(), text(&event.text)),
+        (
+            "lines".to_owned(),
+            Value::Array(event.lines.iter().map(|line| text(line)).collect()),
+        ),
+    ]);
+    map_value(fields, &Extra::new())
+}
+
+fn decode_history(value: Value) -> Result<History, VaultError> {
+    let Value::Array(items) = value else {
+        return Err(wrong_type(HISTORY_KEY, "a list"));
+    };
+    let events = items
+        .into_iter()
+        .map(decode_event)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(History::from_events(events))
+}
+
+fn decode_event(value: Value) -> Result<Event, VaultError> {
+    let mut fields = Fields::parse(value, "history event")?;
+    let at = fields.int("at")?;
+    let kind = EventKind::from_code(&fields.text("kind")?);
+    let text = fields.text("text")?;
+    let lines = fields
+        .array("lines")?
+        .into_iter()
+        .map(|line| match line {
+            Value::Text(line) => Ok(line),
+            _ => Err(wrong_type("lines", "a list of text")),
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(Event {
+        at,
+        kind,
+        text,
+        lines,
+    })
 }
 
 fn decode_placements(value: Value) -> Result<BTreeMap<EntryId, Placement>, VaultError> {
@@ -1024,6 +1086,56 @@ mod tests {
 
         let shared = decode_shared(&encode_shared(&data, 1).unwrap()).unwrap().1;
         assert!(shared.placements.is_empty());
+    }
+
+    #[test]
+    fn the_history_survives_saving_and_opening() {
+        let mut data = sample_vault();
+        data.history.record(
+            Event::new(5, EventKind::Account, "Added Example")
+                .with_lines(vec!["one".into(), "two".into()]),
+        );
+        data.history
+            .record(Event::new(6, EventKind::Sync, "Synced"));
+
+        let bytes = encode(&data).unwrap();
+
+        assert_eq!(decode(&bytes).unwrap().history, data.history);
+    }
+
+    #[test]
+    fn an_empty_history_adds_nothing_to_the_saved_vault() {
+        let data = sample_vault();
+        let with = {
+            let mut other = sample_vault();
+            other.history.record(Event::new(1, EventKind::Vault, "x"));
+            encode(&other).unwrap().len()
+        };
+        assert!(encode(&data).unwrap().len() < with);
+        assert!(decode(&encode(&data).unwrap()).unwrap().history.is_empty());
+    }
+
+    #[test]
+    fn the_history_never_goes_into_a_sync_file() {
+        let mut data = sample_vault();
+        data.history
+            .record(Event::new(1, EventKind::Account, "Added Example"));
+
+        let bytes = encode_shared(&data, 1).unwrap();
+
+        assert!(decode_shared(&bytes).unwrap().1.history.is_empty());
+    }
+
+    #[test]
+    fn an_event_of_an_unknown_kind_is_read_as_a_vault_event() {
+        let event = Value::Map(vec![
+            (text("at"), int(1)),
+            (text("kind"), text("from-the-future")),
+            (text("text"), text("something")),
+            (text("lines"), Value::Array(vec![])),
+        ]);
+        let history = decode_history(Value::Array(vec![event])).unwrap();
+        assert_eq!(history.events()[0].kind, EventKind::Vault);
     }
 
     #[test]

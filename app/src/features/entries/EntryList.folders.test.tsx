@@ -379,3 +379,35 @@ describe("reordering folders", () => {
     expect(api.putEntryInFolder).not.toHaveBeenCalled();
   });
 });
+
+describe("deleting look-alikes from the warning", () => {
+  it("deletes what was ticked, accounts first, and says how many", async () => {
+    const edited_ms = 1_700_000_000_000;
+    const { api, user } = open({
+      lookAlikes: vi.fn().mockResolvedValue({
+        accounts: [
+          [
+            { id: "1", name: "GitHub · alice", folder: "Work", source: null, edited_ms, older_copy: true },
+            { id: "3", name: "GitHub · alice", folder: null, source: null, edited_ms, older_copy: false },
+          ],
+        ],
+        folders: [
+          [
+            { id: "f1", name: "Work", account_count: 2, source: null, edited_ms },
+            { id: "f2", name: "Work", account_count: 0, source: null, edited_ms },
+          ],
+        ],
+      }),
+    });
+
+    await user.click(await screen.findByText(/Some things are here twice/));
+    await user.click(screen.getByRole("checkbox", { name: /GitHub · alice \(in Work/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Work \(0 accounts/ }));
+    await user.click(screen.getByRole("button", { name: "Delete selected (2)" }));
+    await user.click(screen.getByRole("button", { name: "Yes, delete 2" }));
+
+    await waitFor(() => expect(api.deleteFolder).toHaveBeenCalledWith("f2"));
+    expect(api.deleteEntry).toHaveBeenCalledExactlyOnceWith("1");
+    expect(await screen.findByText("Deleted 1 account and 1 folder.")).toBeInTheDocument();
+  });
+});

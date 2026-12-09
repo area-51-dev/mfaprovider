@@ -7,6 +7,7 @@ pub mod device_settings;
 pub mod dto;
 pub mod error;
 pub mod folder_service;
+pub mod history_service;
 #[cfg(test)]
 mod no_secrets;
 mod picker_excuse;

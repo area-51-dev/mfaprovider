@@ -13,7 +13,14 @@ import { SyncScreen } from "./SyncScreen";
 const FILE = "C:\\Cloud\\mfa-provider.mfasync";
 const PASSPHRASE = "a long sync passphrase";
 const SECRET = "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23";
-const TARGET = { id: "t1", name: "Sync", location: FILE, is_default: true };
+const TARGET = {
+  id: "t1",
+  name: "Sync",
+  location: FILE,
+  is_default: true,
+  last_synced_ms: null,
+  problem: null,
+};
 const ON = { enabled: true, location: FILE, targets: [TARGET], auto: IN_STEP };
 const OFF = { enabled: false, location: null, targets: [], auto: IN_STEP };
 
@@ -428,7 +435,14 @@ describe("the sync screen", () => {
 });
 
 describe("several sync targets", () => {
-  const WORK = { id: "t2", name: "Employer", location: "//work/vault.mfasync", is_default: false };
+  const WORK = {
+    id: "t2",
+    name: "Employer",
+    location: "//work/vault.mfasync",
+    is_default: false,
+    last_synced_ms: null,
+    problem: null,
+  };
   const TWO = { enabled: true, location: FILE, targets: [TARGET, WORK], auto: IN_STEP };
   const two = (overrides: Partial<VaultApi> = {}) =>
     open({ syncStatus: vi.fn().mockResolvedValue(TWO), ...overrides });
@@ -441,6 +455,58 @@ describe("several sync targets", () => {
     );
     expect(screen.getByRole("region", { name: "Sync Sync" })).toHaveTextContent("Default");
     expect(screen.getByRole("region", { name: "Sync Employer" })).not.toHaveTextContent("Default");
+  });
+
+  it("syncs only the target whose own button was pressed", async () => {
+    const { api, user } = two();
+
+    await click(user, "Sync Employer now");
+
+    expect(api.syncTargetNow).toHaveBeenCalledWith("t2");
+    expect(api.syncTargetNow).toHaveBeenCalledTimes(1);
+    expect(api.syncNow).not.toHaveBeenCalled();
+  });
+
+  it("shows each target's own status: synced, not working, or not yet synced", async () => {
+    const synced = { ...TARGET, last_synced_ms: Date.UTC(2026, 11, 6, 12, 5) };
+    const broken = {
+      id: "t2",
+      name: "Employer",
+      location: "//work/vault.mfasync",
+      is_default: false,
+      last_synced_ms: null,
+      problem: { code: "storage_failed", since_ms: Date.UTC(2026, 11, 6, 12, 7) },
+    };
+    open({
+      syncStatus: vi.fn().mockResolvedValue({ ...ON, targets: [synced, broken] }),
+    });
+
+    expect(await screen.findByLabelText("Status of Sync")).toHaveTextContent("Last synced at");
+    expect(screen.getByLabelText("Status of Employer")).toHaveTextContent("Not working since");
+  });
+
+  it("says a target has not been synced since unlock", async () => {
+    open({ syncStatus: vi.fn().mockResolvedValue(ON) });
+    expect(await screen.findByLabelText("Status of Sync")).toHaveTextContent(
+      "Not synced since this device was unlocked.",
+    );
+  });
+
+  it("reloads the status after a target's own sync, which then shows what went wrong", async () => {
+    const failing = { ...TARGET, problem: { code: "storage_failed", since_ms: Date.UTC(2026, 11, 6, 12, 7) } };
+    const { api, user } = open({
+      syncStatus: vi
+        .fn()
+        .mockResolvedValueOnce(ON)
+        .mockResolvedValue({ ...ON, targets: [failing] }),
+      syncTargetNow: vi.fn().mockRejectedValue(refusal("storage_failed")),
+    });
+    await screen.findByText(FILE);
+
+    await click(user, "Sync Sync now");
+
+    expect(await screen.findByLabelText("Status of Sync")).toHaveTextContent("Not working since");
+    expect(api.syncStatus).toHaveBeenCalledTimes(2);
   });
 
   it("acts on the target whose button was pressed", async () => {
@@ -459,6 +525,24 @@ describe("several sync targets", () => {
     await click(user, "Make Employer the default");
 
     expect(api.syncSetDefault).toHaveBeenCalledWith("t2");
+  });
+
+  it("explains a cloud app's schedule and opens that app", async () => {
+    const { api, user } = open({
+      syncStatus: vi
+        .fn()
+        .mockResolvedValue({ ...ON, targets: [{ ...TARGET, kept_by: "OneDrive" }] }),
+    });
+    await screen.findByText(FILE);
+    expect(screen.getByText(/hands the file to OneDrive/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open OneDrive" }));
+    expect(api.syncOpenKeeper).toHaveBeenCalledWith("t1");
+  });
+
+  it("shows no keeper note for a file nobody keeps", async () => {
+    open({ syncStatus: vi.fn().mockResolvedValue(ON) });
+    await screen.findByText(FILE);
+    expect(screen.queryByRole("button", { name: /^Open / })).not.toBeInTheDocument();
   });
 
   it("offers no choice of default while there is only one target", async () => {
