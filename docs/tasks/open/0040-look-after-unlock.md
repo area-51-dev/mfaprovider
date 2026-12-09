@@ -28,3 +28,5 @@ Phase 1: after unlock the app reads each sync target's file (8 s limit), compare
 
 ## Next step
 Phase 2: add `last_good_ms` per target to the local payload (optional field), have the merge report what it displaced, store displaced versions in the vault's local part with a 30-day purge, and turn the sync icon to a warning while there are some.
+
+- 2026-12-09: Found `core/mfa-core/src/vault/session/sync_displaced_tests.rs` left by the earlier session: 10 tests written first for phase 2 (edit replaced by a newer one is kept; plain remote change is not displaced; already-sent edit not missed; unwritten upload counts as not sent; deletion elsewhere kept; join displaces nothing; survives lock, never in the file; forgotten after 30 days; forgotten when the target is turned off; idle round saves nothing). Nothing implements it yet: `DisplacedKind`, `DisplacedRecord`, `VaultData.displaced`, `SyncStep.displaced` do not exist, and the file is not included by any `mod`, so it is not compiled. Kept as the spec; wire it in with `#[path] mod displaced;` in `sync_ops_tests.rs` (as `history` is) when building phase 2.
