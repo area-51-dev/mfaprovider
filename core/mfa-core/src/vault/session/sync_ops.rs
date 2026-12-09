@@ -634,8 +634,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             &unlocked
                 .data
                 .sync_state(target)
-                .map(|sync| sync.name.clone())
-                .unwrap_or_default(),
+                .map_or_default(|sync| sync.name.clone()),
             &came_in,
             &to_send,
             &notices,
