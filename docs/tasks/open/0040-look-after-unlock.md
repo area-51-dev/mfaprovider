@@ -13,7 +13,7 @@ Phase 1: after unlock the app reads each sync target's file (8 s limit), compare
 - [x] Shell: a look command / state after unlock, 8 s limit per source, failures isolated.
 - [x] UI: wait screen listing sources with their state; skipped when nothing is found; leaving early follows ADR-0037 (question only when changes were found and a merge is unfinished; 30 s cap).
 - [x] Notice banner (the warning icon comes with phase 2's detection) and warning icon when changes arrive after the screen was left.
-- [ ] Phase 2: last-good time per target in the local payload (optional field, no version bump); displaced versions detected after a round, stored only in the vault, purged after 30 days.
+- [ ] (DEFERRED, 2026-12-09) Phase 2: last-good time per target in the local payload (optional field, no version bump); displaced versions detected after a round, stored only in the vault, purged after 30 days.
 - [ ] Tests with each behavior; clippy, fmt, typecheck, lint green.
 
 ## Decisions & notes (append-only, dated)
@@ -26,7 +26,10 @@ Phase 1: after unlock the app reads each sync target's file (8 s limit), compare
 
 - 2026-12-03: Session resumed at the user's request; starting phase 2 (core first, tests first).
 
-## Next step
-Phase 2: add `last_good_ms` per target to the local payload (optional field), have the merge report what it displaced, store displaced versions in the vault's local part with a 30-day purge, and turn the sync icon to a warning while there are some.
-
+## Progress log (continued)
 - 2026-12-09: Found `core/mfa-core/src/vault/session/sync_displaced_tests.rs` left by the earlier session: 10 tests written first for phase 2 (edit replaced by a newer one is kept; plain remote change is not displaced; already-sent edit not missed; unwritten upload counts as not sent; deletion elsewhere kept; join displaces nothing; survives lock, never in the file; forgotten after 30 days; forgotten when the target is turned off; idle round saves nothing). Nothing implements it yet: `DisplacedKind`, `DisplacedRecord`, `VaultData.displaced`, `SyncStep.displaced` do not exist, and the file is not included by any `mod`, so it is not compiled. Kept as the spec; wire it in with `#[path] mod displaced;` in `sync_ops_tests.rs` (as `history` is) when building phase 2.
+
+- 2026-12-09: **Phase 2 deferred** on the user's decision. Reasons: it only helps when two devices edit the same account before syncing and the newer edit is usually the wanted one; the data at risk is mostly names/notes; the activity history (ADR-0043) now shows what a sync brought in and sent, by name; and it would add a 30-day secret store to the vault. Build it if a sync ever loses an edit the history cannot explain. The spec test file `sync_displaced_tests.rs` (commit ccf5123) was deleted; its 10 cases are listed in the entry above and in git history.
+
+## Next step
+Nothing for phase 2 until a lost edit shows the need. Phases 3 and 4 of ADR-0037 also wait for a go-ahead.
