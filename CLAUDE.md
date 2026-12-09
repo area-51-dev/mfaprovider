@@ -12,4 +12,5 @@ Cross-platform authenticator (TOTP/HOTP) app. Security first.
 - Every non-trivial decision becomes an ADR (`docs/adr/TEMPLATE.md`). Status: proposed → accepted | rejected | superseded. Never edit an accepted ADR's decision; supersede it.
 - Clean code: small functions, intention-revealing names, no dead code, no comments that restate code, dependencies point inward (domain knows nothing of UI/storage), tests with every behavior.
 - Each finished phase raises the app's minor version by one (`version` in `app/src-tauri/tauri.conf.json`), and the task file says which version it went into.
+- Before every commit that will be pushed, run `scripts/check.sh` (the same checks as CI, on the newest stable Rust). After every push, run `scripts/ci-status.sh` and report the result; a red CI is fixed before new work, or the user is told why not.
 - Never log, print, or persist secrets/TOTP seeds in plaintext outside the encrypted vault (except explicit, user-confirmed plaintext export).
