@@ -10,6 +10,7 @@ import { AutoSyncSection } from "./AutoSyncSection";
 import { Problem } from "./Problem";
 import { runRound, warningsOf, whatHappened, type RoundReport } from "./round-report";
 import { TargetCard } from "./TargetCard";
+import { Notice } from "@/components/notice";
 
 /** What there is to do while sync is on: every target, and adding another. */
 export function SyncOverview({
@@ -66,9 +67,7 @@ export function SyncOverview({
 function Report({ report }: { report: RoundReport | null }) {
   return (
     <>
-      <p role="status" className="text-sm">
-        {report?.kind === "done" && whatHappened(report.round)}
-      </p>
+      {report?.kind === "done" && <Notice tone="success">{whatHappened(report.round)}</Notice>}
       {report?.kind === "done" &&
         report.round.failed.map((failure) => (
           <Problem

@@ -1,9 +1,10 @@
+import { Notice } from "@/components/notice";
 export function Problem({ text }: { text: string | null }) {
   return (
     text && (
-      <p role="alert" className="text-sm text-destructive">
+      <Notice tone="error">
         {text}
-      </p>
+      </Notice>
     )
   );
 }

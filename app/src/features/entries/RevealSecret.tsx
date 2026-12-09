@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/notice";
 import { CredentialName } from "@/features/credentials/CredentialName";
 import { devicePasswordName } from "@/features/credentials/credential-names";
 import { useApi } from "@/ipc/api-context";
@@ -94,9 +95,9 @@ export function RevealSecret({
           onChange={(event) => setPassword(event.target.value)}
         />
         {problem && (
-          <p role="alert" className="text-sm text-destructive">
+          <Notice tone="error">
             {problem}
-          </p>
+          </Notice>
         )}
         <div className="flex gap-2">
           <Button type="submit" disabled={busy || password === ""}>

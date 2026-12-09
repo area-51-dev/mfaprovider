@@ -266,7 +266,7 @@ describe("warning about an account that is already there", () => {
     const { api, onDone } = open({}, { checkDuplicate: vi.fn().mockResolvedValue(sameAccount) });
     await fillManualForm();
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(screen.getByRole("status")).toHaveTextContent("This account is already in your vault: GitHub · alice.");
+    expect(screen.getByRole("alert")).toHaveTextContent("This account is already in your vault: GitHub · alice.");
     expect(api.addEntry).not.toHaveBeenCalled();
     expect(onDone).not.toHaveBeenCalled();
 
@@ -286,7 +286,7 @@ describe("warning about an account that is already there", () => {
     );
     await fillManualForm();
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(screen.getByRole("alert")).toHaveTextContent(
       "This secret key is already in your vault under another name: GitHub · work.",
     );
   });
@@ -326,7 +326,7 @@ describe("warning about an account that is already there", () => {
       { draft },
       { checkDraftDuplicate: vi.fn().mockResolvedValue(sameAccount) },
     );
-    expect(await screen.findByRole("status")).toHaveTextContent("already in your vault");
+    expect(await screen.findByRole("alert")).toHaveTextContent("already in your vault");
     await userEvent.click(screen.getByRole("button", { name: "Add anyway" }));
     expect(api.addDraft).toHaveBeenCalledWith(0, expect.objectContaining({ account: "alice" }));
     expect(onDone).toHaveBeenCalled();

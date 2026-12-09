@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/notice";
 import { FolderBadge } from "@/features/folders/looks";
 import { FolderCard } from "@/features/folders/FolderCard";
 import { foldersSharingAName } from "@/features/folders/same-name";
@@ -129,9 +130,9 @@ export function EntryList({
 
   if (entries === null) {
     return error ? (
-      <p role="alert" className="text-destructive">
+      <Notice tone="error">
         {error}
-      </p>
+      </Notice>
     ) : (
       <p className="text-muted-foreground">Loading accounts…</p>
     );
@@ -275,13 +276,11 @@ export function EntryList({
         />
       )}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {error}
-        </p>
+        </Notice>
       )}
-      <p role="status" className="min-h-5 text-sm text-muted-foreground">
-        {notice}
-      </p>
+      <div className="min-h-7">{notice && <Notice tone="success" compact>{notice}</Notice>}</div>
       {!searching && open !== null && (
         <div
           {...{ [DROP_ATTRIBUTE]: "" }}

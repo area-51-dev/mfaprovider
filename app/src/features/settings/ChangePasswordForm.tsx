@@ -4,6 +4,7 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { PasswordStrengthMeter } from "@/components/PasswordStrengthMeter";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/notice";
 import { CredentialName } from "@/features/credentials/CredentialName";
 import { devicePasswordName } from "@/features/credentials/credential-names";
 import { newPasswordProblem } from "@/features/session/password-rules";
@@ -45,10 +46,8 @@ export function ChangeDevicePassword({ onChanged }: { onChanged?: () => void }) 
           Change device password…
         </Button>
       )}
-      <p role="status" className="text-sm">
-        {outcome && CHANGED}
-      </p>
-      {outcome?.biometric_turned_off && <p className="text-sm">{BIOMETRIC_OFF}</p>}
+      {outcome && <Notice tone="success">{CHANGED}</Notice>}
+      {outcome?.biometric_turned_off && <Notice tone="info">{BIOMETRIC_OFF}</Notice>}
     </div>
   );
 }
@@ -121,9 +120,9 @@ function ChangePasswordForm({
         disabled={busy}
       />
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {problem}
-        </p>
+        </Notice>
       )}
       <div className="flex gap-2">
         <Button type="submit" disabled={busy || current === ""}>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { rememberDeviceCode } from "@/features/credentials/credential-names";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/notice";
 import { useApi, type VaultApi } from "@/ipc/api-context";
 import { describeError } from "@/ipc/error-message";
 
@@ -101,9 +102,9 @@ export function SessionGate({ children }: { children: (actions: SessionActions) 
     case "error":
       return (
         <div className="mx-auto mt-12 flex max-w-sm flex-col items-center gap-3">
-          <p role="alert" className="text-destructive">
+          <Notice tone="error">
             {gate.message}
-          </p>
+          </Notice>
           <Button onClick={() => void refresh(false)}>Try again</Button>
         </div>
       );

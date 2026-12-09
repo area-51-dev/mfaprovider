@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { DROP_ENTRY_ATTRIBUTE, type GripHandlers } from "./drag";
 import type { StartWith } from "./EntryForm";
 import { formatCode } from "./format";
+import { Notice } from "@/components/notice";
 
 const LOW_SECONDS = 5;
 export const REVEAL_SECONDS = 30;
@@ -218,7 +219,7 @@ function CodeArea({
     );
   }
   if (code.state === "failed") {
-    return <p className="text-sm text-destructive">This account is set up incorrectly.</p>;
+    return <Notice tone="error">This account is set up incorrectly.</Notice>;
   }
   const remaining = code.seconds_remaining;
   const period = code.period_seconds;

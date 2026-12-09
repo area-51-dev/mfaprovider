@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/notice";
 import { useApi } from "@/ipc/api-context";
 import type { ImportDecision, ImportItemView, ImportPreview, ImportResult, ImportStatus } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
@@ -109,13 +110,13 @@ export function ImportPreviewStep({
         </>
       )}
 
-      <p role="status">
+      <Notice tone="info">
         Will add {adding}, replace {replacing}, skip {preview.items.length - adding - replacing}.
-      </p>
+      </Notice>
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {problem}
-        </p>
+        </Notice>
       )}
       <div className="flex gap-2">
         <Button disabled={busy || adding + replacing === 0} onClick={() => void apply()}>

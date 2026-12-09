@@ -3,6 +3,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/notice";
 import { fileToBase64 } from "@/features/entries/file-to-base64";
 import { CredentialName } from "@/features/credentials/CredentialName";
 import { ZIP_PASSWORD_NAME } from "@/features/credentials/credential-names";
@@ -109,9 +110,9 @@ export function ImportScreen({ onClose }: { onClose: () => void }) {
     return (
       <section aria-label="Import finished" className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">Import finished</h2>
-        <p role="status">
+        <Notice tone="success">
           Added {added}, replaced {replaced}, skipped {skipped}.
-        </p>
+        </Notice>
         <Button className="self-start" onClick={onClose}>
           Done
         </Button>
@@ -167,11 +168,11 @@ export function ImportScreen({ onClose }: { onClose: () => void }) {
           </Button>
         </form>
       )}
-      {busy && <p role="status">Reading the file…</p>}
+      {busy && <Notice tone="info">Reading the file…</Notice>}
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {problem}
-        </p>
+        </Notice>
       )}
     </section>
   );

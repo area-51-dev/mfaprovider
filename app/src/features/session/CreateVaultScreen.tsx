@@ -5,6 +5,7 @@ import { PasswordStrengthMeter } from "@/components/PasswordStrengthMeter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/notice";
 import { CredentialName } from "@/features/credentials/CredentialName";
 import { devicePasswordName } from "@/features/credentials/credential-names";
 import { useApi } from "@/ipc/api-context";
@@ -77,9 +78,9 @@ export function CreateVaultScreen({ onCreated }: { onCreated: () => void }) {
             />
           </div>
           {problem && (
-            <p role="alert" className="text-sm text-destructive">
+            <Notice tone="error">
               {problem}
-            </p>
+            </Notice>
           )}
           <Button type="submit" disabled={busy}>
             {busy ? "Creating… this takes a few seconds" : "Create vault"}

@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/notice";
 import type { FolderView } from "@/ipc/generated/FolderView";
 import { useApi } from "@/ipc/api-context";
 import type {
@@ -60,9 +61,9 @@ export function EntryForm(props: EntryFormProps) {
 
   if (types === null) {
     return loadError ? (
-      <p role="alert" className="text-destructive">
+      <Notice tone="error">
         {loadError}
-      </p>
+      </Notice>
     ) : (
       <p className="text-muted-foreground">Loading…</p>
     );
@@ -262,9 +263,9 @@ function FormBody({
         {adding && duplicate && <DuplicateNotice duplicate={duplicate} />}
 
         {problem && (
-          <p role="alert" className="text-sm text-destructive">
+          <Notice tone="error">
             {problem}
-          </p>
+          </Notice>
         )}
 
         <div className="flex flex-wrap gap-2">
@@ -429,11 +430,8 @@ const DUPLICATE_TEXT: Record<DuplicateView["kind"], (name: string) => string> = 
 
 function DuplicateNotice({ duplicate }: { duplicate: DuplicateView }) {
   return (
-    <p
-      role="status"
-      className="rounded-md border border-amber-500 bg-amber-500/10 p-3 text-sm"
-    >
+    <Notice tone="warning">
       {DUPLICATE_TEXT[duplicate.kind](duplicate.matches)} Press “Add anyway” to add it as well.
-    </p>
+    </Notice>
   );
 }

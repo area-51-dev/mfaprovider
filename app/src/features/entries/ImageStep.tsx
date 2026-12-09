@@ -2,6 +2,7 @@ import { useState, type ChangeEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/notice";
 import { useApi } from "@/ipc/api-context";
 import type { DraftView } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
@@ -54,11 +55,11 @@ export function ImageStep({
           Images up to 10 MiB and about 5000 × 5000 pixels. A screenshot works best.
         </p>
       </div>
-      {busy && <p role="status">Reading the image…</p>}
+      {busy && <Notice tone="info">Reading the image…</Notice>}
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {problem}
-        </p>
+        </Notice>
       )}
       <Button type="button" variant="outline" className="self-start" onClick={onCancel}>
         Cancel

@@ -2,6 +2,7 @@ import { FolderOpen, History, KeyRound, Lock, RefreshCw, type LucideIcon } from 
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/notice";
 import { useApi } from "@/ipc/api-context";
 import { describeError } from "@/ipc/error-message";
 import type { HistoryEventView } from "@/ipc/generated/HistoryEventView";
@@ -59,9 +60,9 @@ export function HistoryScreen({ onClose }: { onClose: () => void }) {
         codes or secrets.
       </p>
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {problem}
-        </p>
+        </Notice>
       )}
       {events?.length === 0 && <p className="text-muted-foreground">Nothing has happened yet.</p>}
       {events && events.length > 0 && (
@@ -96,20 +97,22 @@ export function HistoryScreen({ onClose }: { onClose: () => void }) {
         </Button>
       )}
       {asking && (
-        <div role="alert" className="flex flex-col gap-2 rounded-md border border-destructive p-2 text-sm">
-          <p>
-            This removes the whole history on this device, including the names of deleted accounts.
-            Your accounts are not touched.
-          </p>
-          <div className="flex gap-2">
-            <Button size="sm" variant="destructive" onClick={() => void clear()}>
-              Yes, clear it
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setAsking(false)}>
-              Keep it
-            </Button>
+        <Notice tone="error">
+          <div className="flex flex-col gap-2">
+            <p>
+              This removes the whole history on this device, including the names of deleted accounts.
+              Your accounts are not touched.
+            </p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="destructive" onClick={() => void clear()}>
+                Yes, clear it
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setAsking(false)}>
+                Keep it
+              </Button>
+            </div>
           </div>
-        </div>
+        </Notice>
       )}
       <Button variant="outline" className="self-start" onClick={onClose}>
         Done

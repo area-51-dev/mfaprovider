@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/notice";
 import { useApi } from "@/ipc/api-context";
 import type { EntryView } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
@@ -143,9 +144,9 @@ export function MergeFolder({
         </div>
       )}
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {problem}
-        </p>
+        </Notice>
       )}
       <div className="flex gap-2">
         <Button disabled={busy || plan === null} onClick={() => void merge()}>

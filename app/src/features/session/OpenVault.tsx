@@ -25,6 +25,7 @@ import type { EntryView } from "@/ipc/client";
 import type { FolderView } from "@/ipc/generated/FolderView";
 
 import { useActivityReporter } from "./useActivityReporter";
+import { Notice } from "@/components/notice";
 
 type View =
   | { kind: "list" }
@@ -134,15 +135,17 @@ export function OpenVault({
       </div>
       <PullToSync enabled={sync?.enabled === true && !menuOpen} />
       {changesArrived && !noticeSeen && (
-        <div role="status" aria-label="Sync notice" className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
-          <span>Changes from another device arrived.</span>
-          <Button size="sm" variant="outline" onClick={() => goTo({ kind: "sync" })}>
-            See sync
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setNoticeSeen(true)}>
-            Dismiss
-          </Button>
-        </div>
+        <Notice tone="info" aria-label="Sync notice">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Changes from another device arrived.</span>
+            <Button size="sm" variant="outline" onClick={() => goTo({ kind: "sync" })}>
+              See sync
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setNoticeSeen(true)}>
+              Dismiss
+            </Button>
+          </div>
+        </Notice>
       )}
       {menuOpen && (
         <SideMenu

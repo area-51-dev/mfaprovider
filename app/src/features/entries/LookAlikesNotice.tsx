@@ -8,6 +8,7 @@ import type { EntryView } from "@/ipc/client";
 import type { FolderView } from "@/ipc/generated/FolderView";
 import type { LookAlikesView } from "@/ipc/generated/LookAlikesView";
 import { timeAgo } from "@/lib/time-ago";
+import { Notice } from "@/components/notice";
 
 export interface Doomed {
   accounts: string[];
@@ -158,23 +159,25 @@ export function LookAlikesNotice({
   );
 
   const question = confirming && chosen.length > 0 && (
-    <div role="alert" className="flex flex-col gap-2 rounded-md border border-destructive p-2">
-      {wholeGroups.length > 0 ? (
-        wholeGroups.map((group) => <p key={group.title}>{group.losingAll}</p>)
-      ) : (
-        <p>
-          Delete {chosen.length} {chosen.length === 1 ? "thing" : "things"}?
-        </p>
-      )}
-      <div className="flex gap-2">
-        <Button size="sm" variant="destructive" onClick={deleteChosen}>
-          {wholeGroups.length > 0 ? "Delete all copies" : `Yes, delete ${chosen.length}`}
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => setConfirming(false)}>
-          Keep them
-        </Button>
+    <Notice tone="error">
+      <div className="flex flex-col gap-2">
+        {wholeGroups.length > 0 ? (
+          wholeGroups.map((group) => <p key={group.title}>{group.losingAll}</p>)
+        ) : (
+          <p>
+            Delete {chosen.length} {chosen.length === 1 ? "thing" : "things"}?
+          </p>
+        )}
+        <div className="flex gap-2">
+          <Button size="sm" variant="destructive" onClick={deleteChosen}>
+            {wholeGroups.length > 0 ? "Delete all copies" : `Yes, delete ${chosen.length}`}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setConfirming(false)}>
+            Keep them
+          </Button>
+        </div>
       </div>
-    </div>
+    </Notice>
   );
 
   function memberRow(member: Member) {

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/notice";
 import { useApi } from "@/ipc/api-context";
 import type { DraftView } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
@@ -53,9 +54,9 @@ export function LinkStep({
         </p>
       </div>
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {problem}
-        </p>
+        </Notice>
       )}
       <div className="flex gap-2">
         <Button type="submit" disabled={busy || text.trim() === ""}>

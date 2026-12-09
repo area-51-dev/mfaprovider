@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/notice";
 import { ThemeSwitch } from "@/features/theme/ThemeSwitch";
 import type { Theme } from "@/features/theme/theme";
 import { CredentialName } from "@/features/credentials/CredentialName";
@@ -218,9 +219,9 @@ export function SettingsScreen({
       <ChangeDevicePassword onChanged={() => void refreshBiometrics()} />
       <ThemeSwitch theme={theme} onChange={onThemeChange} />
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {problem}
-        </p>
+        </Notice>
       )}
       <Button className="self-start" onClick={onClose}>
         Done

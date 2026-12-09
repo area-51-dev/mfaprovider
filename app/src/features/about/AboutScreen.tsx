@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/notice";
 import { useApi } from "@/ipc/api-context";
 import { describeError } from "@/ipc/error-message";
 
@@ -49,9 +50,9 @@ export function AboutScreen() {
         Project on GitHub
       </Button>
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {problem}
-        </p>
+        </Notice>
       )}
     </section>
   );

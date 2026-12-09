@@ -5,6 +5,7 @@ import type { DraftView } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
 
 import { fileToBase64 } from "./file-to-base64";
+import { Notice } from "@/components/notice";
 
 export const SCAN_INTERVAL_MS = 400;
 const MAX_FRAME_SIDE = 960;
@@ -148,9 +149,9 @@ export function CameraStep({
     <section aria-label="Camera" className="flex flex-col gap-4">
       <h2 className="text-lg font-semibold">Scan with the camera</h2>
       {problem ? (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {problem}
-        </p>
+        </Notice>
       ) : (
         <>
           <video
@@ -160,9 +161,9 @@ export function CameraStep({
             playsInline
             muted
           />
-          <p role="status" className="text-sm text-muted-foreground">
+          <Notice tone="info">
             {ready ? "Hold the QR code in front of the camera." : "Starting the camera…"}
-          </p>
+          </Notice>
           {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
         </>
       )}

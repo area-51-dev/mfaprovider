@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/notice";
 import { useApi } from "@/ipc/api-context";
 import { describeError } from "@/ipc/error-message";
 import type { FolderView } from "@/ipc/generated/FolderView";
@@ -97,9 +98,9 @@ export function FolderForm({
           out of the folder.
         </p>
         {problem && (
-          <p role="alert" className="text-sm text-destructive">
+          <Notice tone="error">
             {problem}
-          </p>
+          </Notice>
         )}
         <div className="flex gap-2">
           <Button
@@ -190,9 +191,9 @@ export function FolderForm({
         </div>
       )}
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error">
           {problem}
-        </p>
+        </Notice>
       )}
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>
