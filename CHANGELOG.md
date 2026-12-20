@@ -4,7 +4,7 @@ All notable changes to this project are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The app is not yet at 1.0: until then a minor
 version marks a finished phase and a patch version a fix.
 
-## [0.11.1] - unreleased
+## [0.11.2] - unreleased
 
 First public release.
 
