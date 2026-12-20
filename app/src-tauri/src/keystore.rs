@@ -64,7 +64,7 @@ mod android {
 
     use super::*;
 
-    const ANDROID_PACKAGE: &str = "dev.area51.android.mfaprovider";
+    const ANDROID_PACKAGE: &str = "dev.area51.mfaprovider";
     const PLUGIN_CLASS: &str = "KeystorePlugin";
 
     struct Handle<R: Runtime>(PluginHandle<R>);

@@ -21,9 +21,9 @@
 #-renamesourcefileattribute SourceFile
 # The Kotlin plugins are called by name from Rust and their commands by reflection. The release
 # build shrinks and renames; these keep what is reached that way (TASK-0013, F-23).
--keep class dev.area51.android.mfaprovider.KeystorePlugin { *; }
--keep class dev.area51.android.mfaprovider.DocumentsPlugin { *; }
--keep class dev.area51.android.mfaprovider.DeviceIdPlugin { *; }
+-keep class dev.area51.mfaprovider.KeystorePlugin { *; }
+-keep class dev.area51.mfaprovider.DocumentsPlugin { *; }
+-keep class dev.area51.mfaprovider.DeviceIdPlugin { *; }
 -keep @app.tauri.annotation.InvokeArg class * { *; }
 -keepclassmembers class * {
     @app.tauri.annotation.Command <methods>;

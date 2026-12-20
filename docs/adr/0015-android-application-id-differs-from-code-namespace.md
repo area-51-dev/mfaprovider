@@ -1,6 +1,6 @@
 # ADR-0015: Android application id keeps the underscore; the code namespace does not
 
-- Status: accepted
+- Status: superseded by ADR-0047
 - Date: 2026-11-26
 - Related tasks: TASK-0012
 - Refines: ADR-0001 (stack)

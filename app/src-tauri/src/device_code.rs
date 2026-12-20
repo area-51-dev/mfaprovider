@@ -59,8 +59,8 @@ mod android {
     pub fn init<R: Runtime>() -> TauriPlugin<R> {
         tauri::plugin::Builder::new("device-id")
             .setup(|app, api| {
-                let handle = api
-                    .register_android_plugin("dev.area51.android.mfaprovider", "DeviceIdPlugin")?;
+                let handle =
+                    api.register_android_plugin("dev.area51.mfaprovider", "DeviceIdPlugin")?;
                 app.manage(Handle(handle));
                 Ok(())
             })

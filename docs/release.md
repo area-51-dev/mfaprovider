@@ -21,8 +21,8 @@ Done by the person who owns the app, once, and the key is kept offline. **If thi
 4. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. The workflow builds everything again and creates a **draft** release with the installers, the APK and `SHA256SUMS.txt`, and the changelog section as its notes.
 5. Read the draft, then publish it on GitHub.
 
-## Data folder of desktop releases
-Desktop release builds use the identifier `dev.area-51.mfaprovider` (ADR-0046), so an installed release has its own vault folder, separate from development builds. A developer who installs a release joins the sync again.
+## One identifier
+The app is `dev.area51.mfaprovider` on every platform (ADR-0047). It is permanent once the app is on Google Play. A development build and an installed release on one PC share one vault folder.
 
 ## Not signed yet
 Windows installers are unsigned, so SmartScreen warns; the release notes say so. Signing needs a code-signing certificate, a cost decision made later.

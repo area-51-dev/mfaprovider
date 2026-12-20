@@ -128,7 +128,7 @@ jobs:
       - name: The APK carries the real application id (ADR-0015)
         run: |
           aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
-          "$aapt" dump badging src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk             | grep "^package: name='dev.area_51.android.mfaprovider.debug'"
+          "$aapt" dump badging src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk             | grep "^package: name='dev.area51.mfaprovider.debug'"
 
   supply-chain:
     name: Dependency audit

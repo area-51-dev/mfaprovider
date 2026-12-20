@@ -26,7 +26,7 @@ To keep it small (about 22 MB instead of 150 MB), set `CARGO_PROFILE_DEV_DEBUG=0
 ## Install and start
 ```sh
 adb install -r <apk>
-adb shell am start --user 0 -n dev.area_51.android.mfaprovider.debug/dev.area51.android.mfaprovider.MainActivity
+adb shell am start --user 0 -n dev.area51.mfaprovider.debug/dev.area51.mfaprovider.MainActivity
 ```
 
 A debug build has the application id suffix `.debug`. `--user 0` matters on phones with a work profile or private space. Over slow Wi-Fi, use `adb install --no-streaming`; a USB cable is much faster.

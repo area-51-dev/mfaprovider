@@ -15,7 +15,7 @@ If port 5173 is already taken by another project:
 pnpm tauri dev --config src-tauri/tauri.alt-port.conf.json
 ```
 
-The vault is created on first run under the app data folder (on Windows `%APPDATA%\dev.area_51.android.mfaprovider\vault.mfa`). Delete that folder to start over.
+The vault is created on first run under the app data folder (on Windows `%APPDATA%\dev.area51.mfaprovider\vault.mfa`). Delete that folder to start over.
 
 ## Checks
 

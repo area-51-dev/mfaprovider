@@ -1,4 +1,4 @@
-package dev.area51.android.mfaprovider
+package dev.area51.mfaprovider
 
 import android.app.Activity
 import android.content.Intent

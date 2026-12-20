@@ -1,4 +1,4 @@
-package dev.area51.android.mfaprovider
+package dev.area51.mfaprovider
 
 import android.os.Bundle
 import android.os.Environment

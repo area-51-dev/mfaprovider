@@ -55,7 +55,7 @@ jobs:
           workspaces: app/src-tauri
           key: release
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri build --config src-tauri/tauri.desktop-release.conf.json --bundles nsis,msi
+      - run: pnpm tauri build --bundles nsis,msi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
@@ -94,7 +94,7 @@ jobs:
           workspaces: app/src-tauri
           key: release
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri build --config src-tauri/tauri.desktop-release.conf.json --bundles deb,appimage
+      - run: pnpm tauri build --bundles deb,appimage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux
@@ -131,7 +131,7 @@ jobs:
         with:
           toolchain: stable
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri build --config src-tauri/tauri.desktop-release.conf.json --bundles rpm
+      - run: pnpm tauri build --bundles rpm
       - name: Install the package with dnf and start it
         run: |
           rpm_file=$(ls src-tauri/target/release/bundle/rpm/*.rpm)

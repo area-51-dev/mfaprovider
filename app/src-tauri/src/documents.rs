@@ -74,7 +74,7 @@ mod android {
     use crate::ipc::dto::SyncFilePurpose;
     use crate::ipc::sync_file::DocumentAccess;
 
-    const ANDROID_PACKAGE: &str = "dev.area51.android.mfaprovider";
+    const ANDROID_PACKAGE: &str = "dev.area51.mfaprovider";
     const PLUGIN_CLASS: &str = "DocumentsPlugin";
 
     struct Handle<R: Runtime>(PluginHandle<R>);

@@ -1,6 +1,6 @@
 # ADR-0046: Desktop release builds use a valid bundle identifier
 
-- Status: accepted
+- Status: superseded by ADR-0047
 - Date: 2026-12-20
 - Related tasks: TASK-0066
 - Related ADRs: ADR-0015 (Android application id keeps the underscore; the code namespace does not)

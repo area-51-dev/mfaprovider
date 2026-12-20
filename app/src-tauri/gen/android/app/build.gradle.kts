@@ -20,10 +20,10 @@ val releaseKeystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 
 android {
     compileSdk = 37
-    namespace = "dev.area51.android.mfaprovider"
+    namespace = "dev.area51.mfaprovider"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "dev.area_51.android.mfaprovider"
+        applicationId = "dev.area51.mfaprovider"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
