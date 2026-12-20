@@ -7,7 +7,7 @@ Done by the person who owns the app, once, and the key is kept offline. **If thi
 
 1. Make the key: run `powershell -ExecutionPolicy Bypass -File scripts\make-android-key.ps1` (it finds Android Studio's `keytool`, asks for the password itself, writes the key outside the repository, copies the base64 text for the secret to your clipboard). By hand instead:
    `keytool -genkeypair -v -keystore release.jks -alias mfa-provider -keyalg RSA -keysize 4096 -validity 10000`
-   Choose a long store password; use the same for the key if asked.
+   One password only: a PKCS12 key store has no separate key password (Java ignores one), so a second password adds nothing. keytool's "keystore password" and "key password" prompts, the two GitHub secrets and the two pepk prompts all take that same password.
 2. Keep `release.jks` and the passwords in your password manager and on an offline backup. Never commit them.
 3. In the GitHub repository: **Settings, Secrets and variables, Actions**, add four secrets:
    - `ANDROID_KEYSTORE_BASE64`: the file as base64 (`base64 -w0 release.jks`; on Windows PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.jks"))`)
