@@ -1,0 +1,77 @@
+<#
+.SYNOPSIS
+Makes the Android release signing key (docs/release.md) and prepares the text for the GitHub secret.
+
+.DESCRIPTION
+Run it in PowerShell on your own machine. keytool asks for the password itself, so the password is
+never on a command line, in a file or in this script's output. The key is written outside the
+repository, and an existing key is never overwritten.
+
+.PARAMETER OutDir
+Where the key goes. Default: mfa-provider-keys in your user folder. Back it up offline.
+
+.PARAMETER CheckOnly
+Only find keytool and say where it is.
+#>
+param(
+    [string]$OutDir = (Join-Path $env:USERPROFILE "mfa-provider-keys"),
+    [switch]$CheckOnly
+)
+
+$ErrorActionPreference = "Stop"
+$Alias = "mfa-provider"
+$KeystoreName = "release.jks"
+
+function Find-Keytool {
+    $candidates = @(
+        "$env:ProgramFiles\Android\Android Studio\jbr\bin\keytool.exe",
+        "${env:ProgramFiles(x86)}\Android\Android Studio\jbr\bin\keytool.exe",
+        "$env:LOCALAPPDATA\Programs\Android Studio\jbr\bin\keytool.exe"
+    )
+    if ($env:JAVA_HOME) { $candidates += Join-Path $env:JAVA_HOME "bin\keytool.exe" }
+    $found = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if ($found) { return $found }
+    $onPath = Get-Command keytool -ErrorAction SilentlyContinue
+    if ($onPath) { return $onPath.Source }
+    throw "keytool not found. Install a JDK or Android Studio, or set JAVA_HOME."
+}
+
+function Assert-OutsideRepository([string]$directory) {
+    $repository = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+    $target = [IO.Path]::GetFullPath($directory)
+    if ($target.StartsWith($repository, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Choose a folder outside the repository ($repository): a key must never be committed."
+    }
+}
+
+$keytool = Find-Keytool
+Write-Host "keytool: $keytool"
+if ($CheckOnly) { return }
+
+Assert-OutsideRepository $OutDir
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$keystore = Join-Path $OutDir $KeystoreName
+if (Test-Path $keystore) { throw "$keystore already exists. It is never overwritten: move it away on purpose if you really want a new key." }
+
+Write-Host ""
+Write-Host "keytool will now ask for a password (twice). Choose a long one and put it in your password manager first."
+Write-Host "If this key is lost, installed copies can never be updated."
+Write-Host ""
+& $keytool -genkeypair -v -keystore $keystore -alias $Alias -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=MFA Provider, O=area51"
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $keystore)) { throw "keytool did not make the key." }
+
+$base64File = Join-Path $OutDir "release.jks.base64.txt"
+[Convert]::ToBase64String([IO.File]::ReadAllBytes($keystore)) | Set-Content -Path $base64File -NoNewline
+Get-Content -Raw $base64File | Set-Clipboard
+
+Write-Host ""
+Write-Host "Done. Your key: $keystore"
+Write-Host ""
+Write-Host "Next, in the GitHub repository: Settings, Secrets and variables, Actions, New repository secret."
+Write-Host "  ANDROID_KEYSTORE_BASE64    paste now: it is on your clipboard (also in $base64File)"
+Write-Host "  ANDROID_KEYSTORE_PASSWORD  the password you just chose"
+Write-Host "  ANDROID_KEY_ALIAS          $Alias"
+Write-Host "  ANDROID_KEY_PASSWORD       the same password (this key store type uses one for both)"
+Write-Host ""
+Write-Host "Afterwards: empty the clipboard (Set-Clipboard `$null), delete $base64File, and back up $keystore offline."
+Write-Host "To see the key's fingerprints (Google Play asks for them): & `"$keytool`" -list -v -keystore `"$keystore`" -alias $Alias"

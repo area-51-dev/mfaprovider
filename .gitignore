@@ -33,3 +33,8 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Google Play key export tools (docs/release.md); never part of the repository
+pepk.jar
+encryption_public_key.pem
+output.zip

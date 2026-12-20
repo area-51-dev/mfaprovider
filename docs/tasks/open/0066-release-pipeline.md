@@ -42,6 +42,8 @@ Everything between "the code is good" and "a person can download it": a release 
 
 - 2026-12-20: Code review of 5a7cd16 (medium): fixed locale-dependent sort, silent missing licence texts (now an explicit section; `COPYRIGHT` files matched), non-SPDX licence strings in the SBOM, unhandled chunk load failure, lax CLI arguments. Not done: per-version notes in the 20 closed tasks (TASK-0070) because the files do not record them; the `sbom` job still needs its dry run.
 
+- 2026-12-21 (user): ADR-0050: our own key signs the APK and the AAB, and goes to Play as the app signing key. Workflow now builds `--apk --aab`. Not yet run.
+
 ## Next step
 State on 2026-12-20: version 0.11.2 on main, CI green, one app id `dev.area51.mfaprovider` (ADR-0047), sync names and secret QR done (TASK-0069, done). The dry run of release.yml was green before the name feature; re-run it once (`gh workflow run release.yml --ref main`, never poll; use `gh run watch`).
 1. The user makes the Android keystore and adds the four secrets (docs/release.md): ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Until then the release APK is unsigned.

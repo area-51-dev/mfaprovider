@@ -195,7 +195,7 @@ jobs:
             echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the APK will be unsigned and cannot be installed"
           fi
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri android build --target aarch64 --apk
+      - run: pnpm tauri android build --target aarch64 --apk --aab
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -203,7 +203,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android
-          path: app/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+          path: |
+            app/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+            app/src-tauri/gen/android/app/build/outputs/bundle/*/*.aab
           if-no-files-found: error
 
   sbom:

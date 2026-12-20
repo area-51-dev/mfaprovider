@@ -5,7 +5,7 @@ A release is built by `.github/workflows/release.yml` from a tag. Nothing is pub
 ## One-time setup: the Android signing key
 Done by the person who owns the app, once, and the key is kept offline. **If this key is lost, installed copies cannot be updated** (Google Play can keep a copy of the key for you when you enrol in Play App Signing).
 
-1. Make the key (needs a JDK; Android Studio's `jbr` has `keytool`):
+1. Make the key: run `powershell -ExecutionPolicy Bypass -File scripts\make-android-key.ps1` (it finds Android Studio's `keytool`, asks for the password itself, writes the key outside the repository, copies the base64 text for the secret to your clipboard). By hand instead:
    `keytool -genkeypair -v -keystore release.jks -alias mfa-provider -keyalg RSA -keysize 4096 -validity 10000`
    Choose a long store password; use the same for the key if asked.
 2. Keep `release.jks` and the passwords in your password manager and on an offline backup. Never commit them.
@@ -29,3 +29,8 @@ The app is `dev.area51.mfaprovider` on every platform (ADR-0047). It is permanen
 
 ## Not signed yet
 Windows installers are unsigned, so SmartScreen warns; the release notes say so. Signing needs a code-signing certificate, a cost decision made later.
+
+## Google Play (one key everywhere, ADR-0050)
+1. Make the key with `scripts\make-android-key.ps1` (above).
+2. Play Console, the app, **App signing** (Test and release, App integrity): download the PEPK tool and the encryption public key, run `java -jar pepk.jar --keystore=<release.jks> --alias=mfa-provider --output=output.zip --include-cert --rsa-aes-encryption --encryption-key-path=<encryption_public_key.pem>` (it asks for the passwords), then **Change key** and upload the ZIP. Only before the first release.
+3. Each release the workflow builds the signed AAB next to the APK; both are attached to the draft release. Upload the `.aab` to a Play track. A Play version code can never be reused, so a rebuilt upload needs a new patch version.
