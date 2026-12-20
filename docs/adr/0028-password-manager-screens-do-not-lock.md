@@ -1,6 +1,6 @@
 # ADR-0028: A password manager's screen on a phone does not lock the vault
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-01
 - Related tasks: TASK-0029
 - Refines: ADR-0017 (same excuse, a second reason to use it), ADR-0003
@@ -24,4 +24,4 @@ So after an excused trip ends, **one more departure within 5 seconds** is excuse
 - The unlock and create screens also focus a password box, but the excuse is only granted while unlocked, so nothing changes there.
 - Focusing a password box and then leaving the phone unattended is covered for 2 minutes; the idle lock is unchanged and still applies.
 - A second, unrelated departure within 5 seconds of returning from the excused one is also not locked. Further ones lock.
-- **Not yet tried on the phone with the follow-up.** Whether the manager's screen is reported as `Backgrounded` and not something else has to be checked with the user's password manager.
+- Confirmed on the phone with the follow-up (TASK-0029, 2026-12-01): Google Password Manager fills the form without locking. Accepted 2026-12-20 after checking the code (`picker_excuse.rs`, `PasswordInput.tsx`).

@@ -1,6 +1,6 @@
 # ADR-0035: Storage providers as plugins
 
-- Status: proposed
+- Status: proposed (not part of the first release: only the spike TASK-0038 was run; kept proposed on purpose)
 - Date: 2026-12-02
 - Related tasks: TASK-0038 (spike), TASK-0037, TASK-0017
 - Related ADRs: ADR-0008, ADR-0018, ADR-0019, ADR-0029, ADR-0034

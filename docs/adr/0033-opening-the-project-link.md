@@ -1,6 +1,6 @@
 # ADR-0033: Opening the project's link with the official opener plugin
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 - Related tasks: TASK-0033
 

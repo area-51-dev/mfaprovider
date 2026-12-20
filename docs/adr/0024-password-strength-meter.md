@@ -1,6 +1,6 @@
 # ADR-0024: New passwords are rated, and must be at least "Fair"
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-30
 - Related tasks: TASK-0026, TASK-0017
 

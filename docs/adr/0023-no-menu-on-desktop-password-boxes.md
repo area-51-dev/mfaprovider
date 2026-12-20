@@ -1,6 +1,6 @@
 # ADR-0023: Password boxes have an eye button and, on desktop, no context menu
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-30
 - Related tasks: TASK-0025
 

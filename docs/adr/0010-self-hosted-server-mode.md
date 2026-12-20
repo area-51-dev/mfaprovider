@@ -1,6 +1,6 @@
 # ADR-0010: Self-hosted server mode (web access to codes)
 
-- Status: proposed (2026-11-16) — decisions 1, 3 and rate limiting agreed with the user; the second login factor (decision 2) is still open
+- Status: proposed (2026-11-16) — decisions 1, 3 and rate limiting agreed with the user; the second login factor (decision 2) is still open. Not part of the first release (not built); kept proposed on purpose.
 - Date: 2026-11-16
 - Related tasks: TASK-0002 (idea recorded there); implementation tasks to be created after sync (ADR-0008)
 - Supersedes: only the non-goal "any server component" in ADR-0006. The rest of ADR-0006 stays accepted.
