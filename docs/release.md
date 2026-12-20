@@ -11,15 +11,15 @@ Done by the person who owns the app, once, and the key is kept offline. **If thi
 2. Keep `release.jks` and the passwords in your password manager and on an offline backup. Never commit them.
 3. Make the GitHub **Environment** that holds the key (ADR-0050, TASK-0071). In the repository: **Settings, Environments, New environment**, name it exactly `release`, then:
    - **Deployment branches and tags:** *Selected branches and tags*, add the branch rule `main` and the tag rule `v*`. A run from any other branch gets no secrets.
-   - **Required reviewers:** add yourself, so that every signing run waits for your approval. Leave "prevent self-review" off while you are the only person.
+   - **Required reviewers** (optional): add yourself, so that every signing run waits for your approval. If GitHub will not take your name (reviewers need a public repository, or a paid plan for a private one), skip it: the branch and tag rules are what protect the key.
    - **Environment secrets** (not repository secrets: only a job that names the environment can read these, and only the `sign` job does):
      - `ANDROID_KEYSTORE_BASE64`: the file as base64 (the key script puts it on your clipboard; by hand on Windows PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.jks"))`)
      - `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`mfa-provider`), `ANDROID_KEY_PASSWORD` (the same password as the keystore's)
    The jobs that build the app never see these. The `sign` job runs nothing but the Android SDK's `apksigner` and the JDK's `jarsigner`.
-4. Protect the release tags: **Settings, Rules, Rulesets, New tag ruleset**, target `v*`, restrict creations (and updates and deletions) to yourself. A tag starts a release build, so who can push one matters.
+4. Protect the release tags and the rest of the repository as described in [repository-settings.md](repository-settings.md) (tag ruleset for `v*`, branch rules for `main`, Actions permissions, secret scanning, CodeQL). A tag starts a release build and unlocks the signing key, so who can push one matters most.
 
 ## Each release
-1. All tasks of the release are done; `scripts/check.sh` is green; CI on `main` is green.
+1. All tasks of the release are done; `scripts/check.sh` is green; CI on `main` is green. The release workflow checks the last part itself: it refuses a tag that is not on `main` or whose commit has no successful CI run, so no release is built from untested code.
 2. Set the version in `app/src-tauri/tauri.conf.json` and add its section to `CHANGELOG.md` (`## [x.y.z] - date`). The workflow refuses a tag that does not match both.
 3. Dry run (publishes nothing): **Actions, Release, Run workflow** on `main`. The `sign` job stops and waits for your approval (the Environment's required reviewer); approve it. Download the artifacts (they are kept 7 days) and try them: the Windows installer on a clean machine, the `.deb` or AppImage on Ubuntu, the `.rpm` (already installed and started by the workflow), the APK on a phone.
 4. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. The workflow builds everything again and creates a **draft** release with the installers, the APK and `SHA256SUMS.txt`, and the changelog section as its notes.
