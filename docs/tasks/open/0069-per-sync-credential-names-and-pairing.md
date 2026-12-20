@@ -1,18 +1,20 @@
 # TASK-0069: Per-sync names in password managers, and a pairing QR
 
-- Status: open
+- Status: in-progress
 - Created: 2026-12-20
 - Updated: 2026-12-20
-- Related ADRs: ADR-0021 (names in password managers), ADR-0018 (sync keys); a new ADR is needed
+- Related ADRs: ADR-0021 (names in password managers), ADR-0018 (sync keys), ADR-0048 (name in the file)
 
 ## Goal
 Each sync file has its own "name in password manager" for its sync secret and sync password, the same on every device that joins it, so that two syncs no longer overwrite each other's entries. Second part: a way to carry a sync to another device by QR code.
 
 ## Acceptance criteria
-- [ ] Decision on where the name lives (see notes) recorded as an ADR
-- [ ] Naming a sync when it is created; the name shows in "Name in password managers" on every sync screen and on join
-- [ ] Files made before this change still work (fallback name)
-- [ ] Decision on the QR content recorded; implemented if accepted
+- [ ] Core: sync file format version 2 with the name; version 1 files still read; spec updated
+- [ ] Core: names unique per device; rename writes the file; other devices adopt it and report it; clash reported
+- [ ] Shell: name on turn-on, name of a chosen file, rename command
+- [ ] UI: name asked on turn-on; credential names per sync everywhere; rename; notices for changed/clashing names
+- [ ] Secret-only QR: scan it when joining; "Copy secret" button using the clipboard helper
+- [ ] check.sh green; tried on phone and PC
 
 ## Decisions & notes (append-only, dated)
 - 2026-12-20: User request. Today both names are fixed (`SYNC_SECRET_NAME`, `SYNC_PASSWORD_NAME`, ADR-0021), so a second sync overwrites the first one's entries in a manager.
@@ -20,8 +22,10 @@ Each sync file has its own "name in password manager" for its sync secret and sy
 - 2026-12-20: A joined device keeps the master key and sync secret, not the sync password. So a QR from a joined device can carry the secret (it already does, `qr_svg` in the recovery sheet), but not the password unless the user types it there. Carrying the master key instead would let a new device skip the password: a different trust model, own ADR.
 - 2026-12-20: Android already sets FLAG_SECURE (no screenshots of a QR).
 
+- 2026-12-20: User chose option A (name in the file header), unique names per device, renames propagate with an info/warning on other devices, and the secret-only QR plus a copy-secret button. See ADR-0048. The pairing QR (master key) is not built.
+
 ## Progress log (append-only, dated)
 - 2026-12-20: Task created; options put to the user.
 
 ## Next step
-Wait for the user's choice of where the name lives and of the QR content, then write the ADR.
+Core: file format version 2 in sync_file.rs, then sync_ops.
