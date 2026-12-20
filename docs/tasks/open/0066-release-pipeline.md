@@ -33,6 +33,8 @@ Everything between "the code is good" and "a person can download it": a release 
 
 - 2026-12-20: Workflow design: no third-party release action (only the pinned ones and the `gh` tool of the runners); only the last job has `contents: write`, and only on a tag; a manual run is a dry run that publishes nothing. The version job refuses a tag that does not match `tauri.conf.json` or a CHANGELOG section.
 
+- 2026-12-20: Dry run 1 (50632974644): the Android release APK built (R8 and the keep rules are accepted, unsigned without secrets); all three desktop builds failed on the bundle identifier (underscore). ADR-0046: desktop release builds use `dev.area-51.mfaprovider` through `--config`.
+
 ## Progress log (append-only, dated)
 - 2026-12-20: Task created.
 - 2026-12-20: Written: `.github/workflows/release.yml` (windows, linux on ubuntu-22.04, fedora container with dnf install and an Xvfb start, android, draft release), Android signing from the environment in `build.gradle.kts`, `CHANGELOG.md`, `docs/release.md` (key creation and secrets). Nothing of it has been run yet.

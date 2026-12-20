@@ -46,3 +46,4 @@
 | [0043](0043-activity-history.md) | Activity history kept inside the encrypted vault, per device | accepted |
 | [0044](0044-notice-tones.md) | One Notice component with four tones (info, success, warning, error), icon and colour each | accepted |
 | [0045](0045-password-change-removes-old-copies.md) | Changing the device password removes the old-format copies | accepted |
+| [0046](0046-desktop-release-identifier.md) | Desktop release builds use a valid bundle identifier (separate data folder from development builds) | accepted |
