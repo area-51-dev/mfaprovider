@@ -47,7 +47,7 @@ export function ShowSyncSecret({
       return (
         <div className="flex flex-col gap-2">
           <p className="text-sm">The sync secret (hides itself in a minute):</p>
-          <SyncSecretSheet secret={phase.secret} />
+          <SyncSecretSheet secret={phase.secret} syncName={target.name} />
           <Button variant="outline" className="self-start" onClick={onClose}>
             Hide
           </Button>

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useApi } from "@/ipc/api-context";
 import type { RevealedSyncSecret } from "@/ipc/generated/RevealedSyncSecret";
@@ -17,10 +18,13 @@ import { useDropPendingSyncOnLeave } from "./useDropPendingSyncOnLeave";
 
 /** The first device: a new file, a sync password, and the secret to keep. */
 export function TurnOnSync({
+  takenNames,
   onDone,
   onCancel,
   onJoin,
 }: {
+  /** What the syncs on this device are called already. */
+  takenNames: string[];
   onDone: () => void;
   onCancel: () => void;
   /** The user has a sync file already and wants to join it instead. */
@@ -28,6 +32,7 @@ export function TurnOnSync({
 }) {
   const api = useApi();
   const [file, setFile] = useState<string | null>(null);
+  const [name, setName] = useState<string | null>(null);
   const [secret, setSecret] = useState<RevealedSyncSecret | null>(null);
   useDropPendingSyncOnLeave();
 
@@ -50,15 +55,27 @@ export function TurnOnSync({
         </>
       );
     }
+    if (name === null) {
+      return (
+        <>
+          <ChosenFile file={file} />
+          <NameForm takenNames={takenNames} onSubmit={setName} />
+        </>
+      );
+    }
     return (
       <>
         <ChosenFile file={file} />
+        <p className="text-sm">
+          Name of this sync: <strong>{name}</strong>
+        </p>
         {secret === null ? (
           <NewSyncPasswordForm
-            onSubmit={async (password) => setSecret(await api.syncBeginTurnOn(password))}
+            syncName={name}
+            onSubmit={async (password) => setSecret(await api.syncBeginTurnOn(name, password))}
           />
         ) : (
-          <SaveRecoverySheet secret={secret} onDone={onDone} />
+          <SaveRecoverySheet secret={secret} syncName={name} onDone={onDone} />
         )}
       </>
     );
@@ -71,6 +88,56 @@ export function TurnOnSync({
         Cancel
       </Button>
     </div>
+  );
+}
+
+/** True when another sync here has the name; names are told apart without regard to case. */
+function isNameTaken(name: string, takenNames: string[]): boolean {
+  const wanted = name.trim().toLowerCase();
+  return takenNames.some((taken) => taken.trim().toLowerCase() === wanted);
+}
+
+function NameForm({
+  takenNames,
+  onSubmit,
+}: {
+  takenNames: string[];
+  onSubmit: (name: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const chosen = name.trim();
+    if (isNameTaken(chosen, takenNames)) {
+      setProblem("Another sync on this device already has that name. Choose another.");
+      return;
+    }
+    onSubmit(chosen);
+  }
+
+  return (
+    <form className="flex flex-col gap-2" onSubmit={submit}>
+      <Label htmlFor="sync-name">Name of this sync</Label>
+      <Input
+        id="sync-name"
+        autoComplete="off"
+        autoFocus
+        maxLength={64}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <p className="text-sm text-muted-foreground">
+        The name is kept in the sync file, where anyone who has the file can read it, and every
+        device that joins shows it. Your password manager files this sync's password and secret
+        under it. Pick a name that tells your syncs apart and gives nothing private away.
+      </p>
+      <Problem text={problem} />
+      <Button type="submit" className="self-start" disabled={name.trim() === ""}>
+        Continue
+      </Button>
+    </form>
   );
 }
 
@@ -91,9 +158,11 @@ function OnAPhone({ onChosen }: { onChosen: (file: string) => void }) {
 
 function SaveRecoverySheet({
   secret,
+  syncName,
   onDone,
 }: {
   secret: RevealedSyncSecret;
+  syncName: string;
   onDone: () => void;
 }) {
   const api = useApi();
@@ -111,7 +180,7 @@ function SaveRecoverySheet({
       <p className="text-sm">
         This is your sync secret. Write it down now, as your recovery sheet. Sync is not on yet.
       </p>
-      <SyncSecretSheet secret={secret} />
+      <SyncSecretSheet secret={secret} syncName={syncName} />
       <p className="text-sm text-muted-foreground">
         If the app locks before you turn sync on, for example because you minimise it, start again:
         you will get a new secret, and this one is no use.

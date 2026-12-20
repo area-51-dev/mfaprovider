@@ -68,10 +68,14 @@ fn cloud() -> (TempDir, PathBuf) {
 
 /// Turns sync on at `path` and returns the secret as text.
 fn turn_on(device: &mut Device, path: &Path) -> String {
+    turn_on_named(device, path, "Sync")
+}
+
+fn turn_on_named(device: &mut Device, path: &Path, name: &str) -> String {
     device.service.sync_file_chosen(path.to_path_buf()).unwrap();
     let shown = device
         .service
-        .sync_begin_turn_on(SYNC_PASSWORD, KdfParams::MINIMUM)
+        .sync_begin_turn_on(name, SYNC_PASSWORD, KdfParams::MINIMUM)
         .unwrap();
     device.service.sync_finish_turn_on().unwrap();
     shown.sync_secret_text
@@ -120,7 +124,7 @@ fn nothing_is_written_or_turned_on_until_the_secret_has_been_shown_and_confirmed
 
     let shown = first
         .service
-        .sync_begin_turn_on(SYNC_PASSWORD, KdfParams::MINIMUM)
+        .sync_begin_turn_on("Sync", SYNC_PASSWORD, KdfParams::MINIMUM)
         .unwrap();
 
     assert!(shown.qr_svg.unwrap().contains("<svg"));
@@ -137,7 +141,7 @@ fn turning_sync_on_never_overwrites_a_file() {
 
     let refused = first
         .service
-        .sync_begin_turn_on(SYNC_PASSWORD, KdfParams::MINIMUM);
+        .sync_begin_turn_on("Sync", SYNC_PASSWORD, KdfParams::MINIMUM);
 
     assert_eq!(code(refused), IpcErrorCode::SyncFileExists);
     assert_eq!(fs::read(&path).unwrap(), b"somebody's file");
@@ -150,7 +154,7 @@ fn a_file_that_appears_before_confirming_is_not_overwritten_either() {
     first.service.sync_file_chosen(path.clone()).unwrap();
     first
         .service
-        .sync_begin_turn_on(SYNC_PASSWORD, KdfParams::MINIMUM)
+        .sync_begin_turn_on("Sync", SYNC_PASSWORD, KdfParams::MINIMUM)
         .unwrap();
     fs::write(&path, b"appeared meanwhile").unwrap();
 
@@ -167,7 +171,7 @@ fn nothing_can_be_set_up_before_a_file_is_chosen() {
     let mut first = device();
     let refused = first
         .service
-        .sync_begin_turn_on(SYNC_PASSWORD, KdfParams::MINIMUM);
+        .sync_begin_turn_on("Sync", SYNC_PASSWORD, KdfParams::MINIMUM);
     assert_eq!(code(refused), IpcErrorCode::InvalidInput);
 }
 
@@ -178,7 +182,7 @@ fn a_weak_sync_password_is_refused() {
     first.service.sync_file_chosen(path).unwrap();
     let refused = first
         .service
-        .sync_begin_turn_on("passwordpassword", KdfParams::MINIMUM);
+        .sync_begin_turn_on("Sync", "passwordpassword", KdfParams::MINIMUM);
     assert_eq!(code(refused), IpcErrorCode::WeakPassword);
 }
 
@@ -291,7 +295,7 @@ fn locking_by_any_route_drops_what_was_pending_and_the_chosen_file() {
         first.service.sync_file_chosen(path.clone()).unwrap();
         first
             .service
-            .sync_begin_turn_on(SYNC_PASSWORD, KdfParams::MINIMUM)
+            .sync_begin_turn_on("Sync", SYNC_PASSWORD, KdfParams::MINIMUM)
             .unwrap();
 
         lock(&mut first);
@@ -306,7 +310,7 @@ fn locking_by_any_route_drops_what_was_pending_and_the_chosen_file() {
             code(
                 first
                     .service
-                    .sync_begin_turn_on(SYNC_PASSWORD, KdfParams::MINIMUM)
+                    .sync_begin_turn_on("Sync", SYNC_PASSWORD, KdfParams::MINIMUM)
             ),
             IpcErrorCode::InvalidInput
         );
@@ -321,7 +325,7 @@ fn a_file_cannot_be_chosen_while_locked_and_cancelling_drops_what_was_pending() 
     first.service.sync_file_chosen(path.clone()).unwrap();
     first
         .service
-        .sync_begin_turn_on(SYNC_PASSWORD, KdfParams::MINIMUM)
+        .sync_begin_turn_on("Sync", SYNC_PASSWORD, KdfParams::MINIMUM)
         .unwrap();
     first.service.sync_cancel();
     assert_eq!(
@@ -375,7 +379,7 @@ fn an_account_travels_between_two_devices_through_a_document() {
         .unwrap();
     let shown = first
         .service
-        .sync_begin_turn_on(SYNC_PASSWORD, KdfParams::MINIMUM)
+        .sync_begin_turn_on("Sync", SYNC_PASSWORD, KdfParams::MINIMUM)
         .unwrap();
     first.service.sync_finish_turn_on().unwrap();
     second
@@ -426,7 +430,7 @@ fn two_targets() -> TwoTargets {
     let ((private_folder, private_path), (work_folder, work_path)) = (cloud(), cloud());
     let mut device = device();
     turn_on(&mut device, &private_path);
-    turn_on(&mut device, &work_path);
+    turn_on_named(&mut device, &work_path, "Work");
     let status = device.service.sync_status().unwrap();
     TwoTargets {
         private: status.targets[0].id.clone(),
@@ -462,13 +466,47 @@ fn several_targets_are_listed_with_the_first_as_the_default() {
         status.location,
         Some(two.private_path.display().to_string())
     );
-    two.device
-        .service
-        .sync_rename(&two.work, "Employer")
-        .unwrap();
+    rename(&mut two.device.service, &two.work, "Employer").unwrap();
     assert_eq!(
         two.device.service.sync_status().unwrap().targets[1].name,
         "Employer"
+    );
+}
+
+fn rename(
+    service: &mut TestService,
+    target: &str,
+    name: &str,
+) -> Result<super::dto::SyncRoundView, super::error::IpcError> {
+    super::sync_service::sync_rename(&Held(std::cell::RefCell::new(service)), target, name)
+}
+
+#[test]
+fn a_rename_is_written_to_the_file_and_a_name_in_use_here_is_refused() {
+    let mut two = two_targets();
+    rename(&mut two.device.service, &two.work, "Employer").unwrap();
+    two.device
+        .service
+        .sync_file_chosen(two.work_path.clone())
+        .unwrap();
+    let seen = super::sync_service::sync_chosen_fingerprint(&Held(std::cell::RefCell::new(
+        &mut two.device.service,
+    )))
+    .unwrap();
+    assert_eq!(seen.name.as_deref(), Some("Employer"));
+    assert_eq!(
+        code(rename(&mut two.device.service, &two.work, "sync")),
+        IpcErrorCode::SyncNameTaken
+    );
+    let (_folder, fresh) = cloud();
+    two.device.service.sync_file_chosen(fresh).unwrap();
+    assert_eq!(
+        code(
+            two.device
+                .service
+                .sync_begin_turn_on("SYNC", SYNC_PASSWORD, KdfParams::MINIMUM)
+        ),
+        IpcErrorCode::SyncNameTaken
     );
 }
 
@@ -583,7 +621,7 @@ fn a_made_up_target_is_refused() {
         "not hex at all, but thirty-two long!",
         &"0".repeat(32),
     ] {
-        assert!(two.device.service.sync_rename(bad, "x").is_err(), "{bad}");
+        assert!(rename(&mut two.device.service, bad, "x").is_err(), "{bad}");
     }
 }
 
@@ -708,6 +746,8 @@ mod automatic {
             local_changed: false,
             older_than_seen: true,
             old_password_returned: false,
+            renamed: None,
+            name_clash: None,
             failed: Vec::new(),
         });
         device.service.health.record(&result, 1);
@@ -776,7 +816,7 @@ fn a_folder_moved_to_another_sync_is_dropped_by_a_device_that_joins_the_new_sync
     sync_now(&mut computer.service).unwrap();
     assert_eq!(computer.service.list_folders().unwrap().len(), 1);
 
-    let second_secret = turn_on(&mut phone, &second_path);
+    let second_secret = turn_on_named(&mut phone, &second_path, "Second");
     let second = phone.service.sync_status().unwrap().targets[1].id.clone();
     phone.service.place_folder(&folder, Some(&second)).unwrap();
     sync_now(&mut phone.service).unwrap();

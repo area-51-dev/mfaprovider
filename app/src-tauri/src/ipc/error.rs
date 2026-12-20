@@ -42,6 +42,8 @@ pub enum IpcErrorCode {
     /// The file kept changing during the round.
     SyncBusy,
     SyncUnavailable,
+    /// Another sync on this device already has that name.
+    SyncNameTaken,
     InvalidInput,
     Unsupported,
     StorageFailed,
@@ -93,6 +95,7 @@ impl From<SyncError> for IpcError {
         match error {
             SyncError::NotEnabled => Self::new(IpcErrorCode::SyncNotSetUp),
             SyncError::PasswordTooWeak => Self::new(IpcErrorCode::WeakPassword),
+            SyncError::NameTaken => Self::new(IpcErrorCode::SyncNameTaken),
             SyncError::File(error) => Self::from(error),
             SyncError::Session(error) => Self::from(error),
             other => Self::invalid_input(other.to_string()),

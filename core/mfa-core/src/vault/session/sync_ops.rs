@@ -24,15 +24,14 @@ use crate::vault::model::{Entry, EntryId, VaultData};
 use crate::vault::rng::{random_array, random_key, Rng};
 use crate::vault::storage::Storage;
 use crate::vault::sync_file::{
-    open_with_master_key, open_with_password, MasterKey, OpenedSyncFile, SyncFileError, SyncHeader,
-    SyncId, SYNC_ID_LENGTH,
+    is_valid_name, open_with_master_key, open_with_password, MasterKey, OpenedSyncFile,
+    SyncFileError, SyncHeader, SyncId, SYNC_ID_LENGTH,
 };
 use crate::vault::sync_secret::SyncSecret;
 use crate::vault::sync_state::{PasswordChange, ProviderConfig, SyncState, DEFAULT_SYNC_NAME};
 use crate::vault::targets::LeaveRecords;
 
 pub const MIN_SYNC_PASSWORD_CHARS: usize = 12;
-pub const MAX_SYNC_NAME_CHARS: usize = 64;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum SyncError {
@@ -42,6 +41,8 @@ pub enum SyncError {
     AlreadyEnabled,
     #[error("a sync name is 1 to 64 characters, without control characters")]
     BadName,
+    #[error("another sync on this device already has that name")]
+    NameTaken,
     #[error("the sync file can still be read, so there is nothing to repair")]
     NothingToRepair,
     #[error("a sync password needs at least {MIN_SYNC_PASSWORD_CHARS} characters")]
@@ -81,6 +82,15 @@ pub struct Upload {
     pub file: Vec<u8>,
     pub revision: u64,
     password_change: Option<PasswordChange>,
+    /// The name this file gives the sync, once it has been written (a rename).
+    new_name: Option<String>,
+}
+
+/// Another device gave the sync a new name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Renamed {
+    pub from: String,
+    pub to: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -93,6 +103,10 @@ pub struct SyncStep {
     /// The file has a password lock that this device has replaced: the old password opens
     /// it again. Changing the password once more puts that right.
     pub old_password_returned: bool,
+    /// The file gave the sync another name, which this device has taken over.
+    pub renamed: Option<Renamed>,
+    /// The file's name is another sync's name on this device, so this device keeps its own.
+    pub name_clash: Option<String>,
 }
 
 /// A sync file with new keys that is not yet in use: sync being turned on, or a new master
@@ -175,17 +189,21 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
     /// everything on this device that has no place of its own; a later one starts empty.
     ///
     /// # Errors
-    /// [`SyncError::PasswordTooShort`], [`SyncError::PasswordTooWeak`], locked, or a failure to
-    /// derive a key or encrypt.
+    /// [`SyncError::BadName`], [`SyncError::NameTaken`], [`SyncError::PasswordTooShort`],
+    /// [`SyncError::PasswordTooWeak`], locked, or a failure to derive a key or encrypt.
     pub fn prepare_new_sync(
         &mut self,
+        name: &str,
         sync_password: &str,
         provider: ProviderConfig,
         kdf: KdfParams,
     ) -> Result<PendingSyncSetup, SyncError> {
+        let name = checked_name(name)?;
         check_sync_password(sync_password)?;
-        self.data()?;
-        self.new_sync_file(sync_password, provider, kdf, None)
+        if self.data()?.name_taken(&name, None) {
+            return Err(SyncError::NameTaken);
+        }
+        self.new_sync_file(name, sync_password, provider, kdf, None)
     }
 
     /// Replaces the master key and sync secret of `target`: a new sync file in a new place,
@@ -208,21 +226,19 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         if self.sync_state(target)?.provider == provider {
             return Err(SyncError::SameLocation);
         }
-        self.new_sync_file(sync_password, provider, kdf, Some(target))
+        let name = self.sync_state(target)?.name.clone();
+        self.new_sync_file(name, sync_password, provider, kdf, Some(target))
     }
 
     fn new_sync_file(
         &mut self,
+        name: String,
         sync_password: &str,
         provider: ProviderConfig,
         kdf: KdfParams,
         replaces: Option<SyncId>,
     ) -> Result<PendingSyncSetup, SyncError> {
         let sync_id = random_array::<SYNC_ID_LENGTH>(&mut self.rng);
-        let name = match replaces {
-            Some(old) => self.sync_state(old)?.name.clone(),
-            None => DEFAULT_SYNC_NAME.to_owned(),
-        };
         let state = SyncState {
             name,
             sync_id,
@@ -236,6 +252,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             sync_password,
             &state.sync_secret,
             sync_id,
+            &state.name,
             &state.master_key,
             kdf,
             &mut self.rng,
@@ -276,9 +293,14 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         if data.sync_state(opened.header.sync_id()).is_some() {
             return Err(SyncError::AlreadyEnabled);
         }
+        let name = match opened.header.name() {
+            Some(name) if data.name_taken(name, None) => return Err(SyncError::NameTaken),
+            Some(name) => name.to_owned(),
+            None => DEFAULT_SYNC_NAME.to_owned(),
+        };
         Ok(PendingJoin {
             state: SyncState {
-                name: DEFAULT_SYNC_NAME.to_owned(),
+                name,
                 sync_id: opened.header.sync_id(),
                 master_key,
                 sync_secret: secret,
@@ -314,6 +336,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             remote,
         } = pending;
         let (master_key, revision) = (state.master_key.clone(), state.highest_revision);
+        let header_was_upgraded = header.name().is_none();
         let (mut local_changed, mut remote_changed) = (false, false);
         let target = state.sync_id;
         let now = self.clock.unix_ms();
@@ -336,7 +359,9 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
                 &[],
             ));
         })?;
-        let upload = if remote_changed {
+        let name = self.sync_state(target)?.name.clone();
+        let header = with_a_name(header, &name)?;
+        let upload = if remote_changed || header_was_upgraded {
             Some(self.upload(target, &header, &master_key, revision)?)
         } else {
             None
@@ -346,6 +371,8 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             local_changed,
             older_than_seen: false,
             old_password_returned: false,
+            renamed: None,
+            name_clash: None,
         })
     }
 
@@ -399,6 +426,33 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         })
     }
 
+    /// Gives the sync another name, in the file, so that every device takes it over. Like a
+    /// sync, but the upload carries the new name and is returned even if nothing else changed.
+    /// The name changes here once the upload has been recorded. The password slot is not
+    /// touched, so no password is needed.
+    ///
+    /// # Errors
+    /// [`SyncError::BadName`], [`SyncError::NameTaken`], or as [`VaultSession::sync`].
+    pub fn rename_sync(
+        &mut self,
+        target: SyncId,
+        file: &[u8],
+        name: &str,
+    ) -> Result<SyncStep, SyncError> {
+        let name = checked_name(name)?;
+        if self.data()?.name_taken(&name, Some(target)) {
+            return Err(SyncError::NameTaken);
+        }
+        let round = self.absorb(target, file)?;
+        let header = round.header.named(&name)?;
+        let mut upload = self.upload(target, &header, &round.master_key, round.seen)?;
+        upload.new_name = Some(name);
+        Ok(SyncStep {
+            upload: Some(upload),
+            ..round.report
+        })
+    }
+
     /// Like [`VaultSession::sync`], but the upload locks the same master key and sync secret
     /// with a new password, and is returned even if nothing else changed.
     ///
@@ -416,7 +470,8 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         check_sync_password(new_password)?;
         self.confirm_for_sync(target, device_password)?;
         let round = self.absorb(target, file)?;
-        let header = self.new_header(target, new_password, kdf)?;
+        let name = written_name(&round.header, &self.sync_state(target)?.name);
+        let header = self.new_header(target, &name, new_password, kdf)?;
         let mut upload = self.upload(target, &header, &round.master_key, round.seen)?;
         upload.password_change = Some(
             self.sync_state(target)?
@@ -453,7 +508,8 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         }
         let state = self.sync_state(target)?;
         let (master_key, highest) = (state.master_key.clone(), state.highest_revision);
-        let header = self.new_header(target, sync_password, kdf)?;
+        let name = self.sync_state(target)?.name.clone();
+        let header = self.new_header(target, &name, sync_password, kdf)?;
         self.upload(target, &header, &master_key, highest)
     }
 
@@ -463,7 +519,8 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
     /// [`SyncError::NotEnabled`], locked, or the vault cannot be saved.
     pub fn record_upload(&mut self, upload: &Upload) -> Result<(), SyncError> {
         let seen = self.sync_state(upload.target)?.highest_revision;
-        if seen >= upload.revision && upload.password_change.is_none() {
+        if seen >= upload.revision && upload.password_change.is_none() && upload.new_name.is_none()
+        {
             return Ok(());
         }
         let now = self.clock.unix_ms();
@@ -472,14 +529,17 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
                 return;
             };
             sync.highest_revision = seen.max(upload.revision);
+            let mut notes = Vec::new();
             if let Some(change) = &upload.password_change {
                 sync.password_change = Some(change.clone());
-                let name = sync.name.clone();
-                data.note(
-                    now,
-                    EventKind::Sync,
-                    format!("Changed the sync password of {name}"),
-                );
+                notes.push(format!("Changed the sync password of {}", sync.name));
+            }
+            if let Some(new_name) = &upload.new_name {
+                let old = std::mem::replace(&mut sync.name, new_name.clone());
+                notes.push(format!("Renamed the sync {old} to {new_name}"));
+            }
+            for note in notes {
+                data.note(now, EventKind::Sync, note);
             }
         })
     }
@@ -567,26 +627,6 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         self.change_for_sync(|data| data.leave_target(target, records))
     }
 
-    /// Changes what the user calls a target.
-    ///
-    /// # Errors
-    /// [`SyncError::NotEnabled`], [`SyncError::BadName`], locked, or the vault cannot be saved.
-    pub fn rename_sync(&mut self, target: SyncId, name: &str) -> Result<(), SyncError> {
-        let name = name.trim();
-        if name.is_empty()
-            || name.chars().count() > MAX_SYNC_NAME_CHARS
-            || name.chars().any(char::is_control)
-        {
-            return Err(SyncError::BadName);
-        }
-        self.sync_state(target)?;
-        self.change_for_sync(|data| {
-            if let Some(sync) = data.sync_state_mut(target) {
-                name.clone_into(&mut sync.name);
-            }
-        })
-    }
-
     /// Makes `target` what records without a place of their own follow. Nothing moves.
     ///
     /// # Errors
@@ -644,6 +684,8 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             data: remote,
         } = open_with_master_key(&state.sync_id, &master_key, file)?;
         let seen = revision.max(highest);
+        let header_was_upgraded = header.name().is_none();
+        let header = with_a_name(header, &state.name)?;
 
         let now = self.clock.unix_ms();
         let unlocked = self.unlocked.as_mut().ok_or(SessionError::Locked)?;
@@ -662,12 +704,17 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             must_save |= watched && !old_password_returned;
         }
         let older_than_seen = revision < highest;
+        let (renamed, name_clash) = take_over_name(&mut unlocked.data, target, &header);
+        must_save |= renamed.is_some();
         let mut notices = Vec::new();
         if older_than_seen {
-            notices.push("The file is older than one seen before.");
+            notices.push("The file is older than one seen before.".to_owned());
         }
         if old_password_returned {
-            notices.push("The old sync password opens the file again.");
+            notices.push("The old sync password opens the file again.".to_owned());
+        }
+        if let Some(Renamed { from, to }) = &renamed {
+            notices.push(format!("Renamed from {from} to {to} on another device."));
         }
         let event = Event::sync_round(
             now,
@@ -678,7 +725,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
                 .map_or_default(|sync| sync.name.clone()),
             &came_in,
             &to_send,
-            &notices,
+            &notices.iter().map(String::as_str).collect::<Vec<_>>(),
         );
         must_save |= !event.lines.is_empty();
         unlocked.data.history.record_refreshing(event);
@@ -686,15 +733,17 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             self.save_now()?;
         }
         Ok(Round {
-            header,
             master_key,
             seen,
-            file_lacks_something: merged.remote_changed,
+            file_lacks_something: merged.remote_changed || header_was_upgraded,
+            header,
             report: SyncStep {
                 upload: None,
                 local_changed: merged.local_changed,
                 older_than_seen,
                 old_password_returned,
+                renamed,
+                name_clash,
             },
         })
     }
@@ -716,6 +765,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
     fn new_header(
         &mut self,
         target: SyncId,
+        name: &str,
         password: &str,
         kdf: KdfParams,
     ) -> Result<SyncHeader, SyncError> {
@@ -729,6 +779,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             password,
             &secret,
             sync_id,
+            name,
             &master_key,
             kdf,
             &mut self.rng,
@@ -749,6 +800,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
             file: self.seal_view(target, header, master_key, revision)?,
             revision,
             password_change: None,
+            new_name: None,
         })
     }
 
@@ -768,6 +820,58 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         unlocked.data = partition.rejoin(view);
         Ok(sealed?)
     }
+}
+
+/// A file that has no name yet (version 1) gets the one this device has, the next time it is
+/// written; one that has a name keeps it.
+fn with_a_name(header: SyncHeader, local_name: &str) -> Result<SyncHeader, SyncFileError> {
+    if header.name().is_some() {
+        Ok(header)
+    } else {
+        header.named(local_name)
+    }
+}
+
+fn written_name(header: &SyncHeader, local_name: &str) -> String {
+    header.name().unwrap_or(local_name).to_owned()
+}
+
+fn checked_name(name: &str) -> Result<String, SyncError> {
+    let name = name.trim();
+    if is_valid_name(name) {
+        Ok(name.to_owned())
+    } else {
+        Err(SyncError::BadName)
+    }
+}
+
+/// Takes over the name the file gives, unless another sync here has it.
+fn take_over_name(
+    data: &mut VaultData,
+    target: SyncId,
+    header: &SyncHeader,
+) -> (Option<Renamed>, Option<String>) {
+    let Some(file_name) = header.name() else {
+        return (None, None);
+    };
+    let local = data.sync_state(target).map(|sync| sync.name.clone());
+    if local.as_deref().is_none_or(|local| local == file_name) {
+        return (None, None);
+    }
+    if data.name_taken(file_name, Some(target)) {
+        return (None, Some(file_name.to_owned()));
+    }
+    let from = local.unwrap_or_default();
+    if let Some(sync) = data.sync_state_mut(target) {
+        file_name.clone_into(&mut sync.name);
+    }
+    (
+        Some(Renamed {
+            from,
+            to: file_name.to_owned(),
+        }),
+        None,
+    )
 }
 
 /// What reading the file taught this device.

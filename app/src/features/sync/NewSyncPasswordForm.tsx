@@ -5,7 +5,7 @@ import { PasswordStrengthMeter } from "@/components/PasswordStrengthMeter";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { CredentialName } from "@/features/credentials/CredentialName";
-import { SYNC_PASSWORD_NAME } from "@/features/credentials/credential-names";
+import { syncPasswordName } from "@/features/credentials/credential-names";
 import { newSyncPasswordProblem } from "@/features/session/password-rules";
 
 import { Problem } from "./Problem";
@@ -16,12 +16,15 @@ const TURN_ON_INTRO =
   "join, together with a secret the app makes next. Aim for \"Strong\".";
 
 export function NewSyncPasswordForm({
+  syncName,
   onSubmit,
   onCancel,
   intro = TURN_ON_INTRO,
   passwordLabel = "Sync password",
   repeatLabel = "Repeat sync password",
 }: {
+  /** The name a password manager files the password under. */
+  syncName: string | null;
   onSubmit: (password: string) => Promise<void>;
   onCancel?: () => void;
   intro?: string;
@@ -44,7 +47,7 @@ export function NewSyncPasswordForm({
   return (
     <form className="flex flex-col gap-2" onSubmit={submit}>
       <p className="text-sm text-muted-foreground">{intro}</p>
-      <CredentialName name={SYNC_PASSWORD_NAME} />
+      <CredentialName name={syncPasswordName(syncName)} />
       <Label htmlFor="sync-password">{passwordLabel}</Label>
       <PasswordInput
         id="sync-password"

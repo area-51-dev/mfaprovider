@@ -192,6 +192,11 @@ function RenameTarget({
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
+      <p className="text-sm text-muted-foreground">
+        The new name is written into the sync file. Every device that has joined takes it over
+        the next time it syncs, and says so. Your password manager's entries for this sync are
+        named after it, so a new name means a new entry there.
+      </p>
       <Problem text={problem} />
       <div className="flex gap-2">
         <Button type="submit">Save name</Button>

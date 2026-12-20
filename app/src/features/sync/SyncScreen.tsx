@@ -34,6 +34,7 @@ export function SyncScreen({ onClose }: { onClose: () => void }) {
     if (flow === "turn-on") {
       return (
         <TurnOnSync
+          takenNames={status?.targets.map((target) => target.name) ?? []}
           onDone={() => finishFlow(null)}
           onCancel={leaveFlow}
           onJoin={() => setFlow("join")}

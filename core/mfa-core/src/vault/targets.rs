@@ -426,11 +426,19 @@ impl VaultData {
     pub(super) fn add_target(&mut self, mut state: SyncState) {
         let wanted = state.name.clone();
         let mut number = 1;
-        while self.syncs.iter().any(|sync| sync.name == state.name) {
+        while self.name_taken(&state.name, None) {
             number += 1;
             state.name = format!("{wanted} {number}");
         }
         self.syncs.push(state);
+    }
+
+    /// Whether a target other than `except` has this name, ignoring case.
+    pub(super) fn name_taken(&self, name: &str, except: Option<SyncId>) -> bool {
+        self.syncs
+            .iter()
+            .filter(|sync| Some(sync.sync_id) != except)
+            .any(|sync| sync.name.to_lowercase() == name.to_lowercase())
     }
 
     /// Puts a new key set in the place of the old one; whatever was kept in the old file is

@@ -32,6 +32,8 @@ const outcome = (over: object = {}) => ({
   local_changed: false,
   older_than_seen: false,
   old_password_returned: false,
+  renamed: null,
+  name_clash: null,
   failed: [],
   ...over,
 });
@@ -85,10 +87,17 @@ describe("turning sync on, on a phone", () => {
 });
 
 describe("turning sync on", () => {
-  async function toPassword(overrides: Partial<VaultApi> = {}) {
+  async function toName(overrides: Partial<VaultApi> = {}) {
     const opened = open(overrides);
     await click(opened.user, "Turn on sync…");
     await click(opened.user, "Choose where to keep the file…");
+    return opened;
+  }
+
+  async function toPassword(overrides: Partial<VaultApi> = {}) {
+    const opened = await toName(overrides);
+    await opened.user.type(await screen.findByLabelText("Name of this sync"), "Personal");
+    await click(opened.user, "Continue");
     return opened;
   }
 
@@ -118,12 +127,12 @@ describe("turning sync on", () => {
     expect(api.expectSystemScreen).toHaveBeenCalled();
     expect(screen.getByText(FILE)).toBeInTheDocument();
     expect(box.form?.querySelector('input[autocomplete="username"]')).toHaveValue(
-      "mfa-provider sync password",
+      "mfa-provider sync password (Personal)",
     );
   });
 
   it("stays where it was when the dialog is cancelled", async () => {
-    await toPassword({ chooseSyncFile: vi.fn().mockResolvedValue(null) });
+    await toName({ chooseSyncFile: vi.fn().mockResolvedValue(null) });
 
     expect(screen.getByRole("button", { name: "Choose where to keep the file…" })).toBeEnabled();
     expect(screen.queryByLabelText("Sync password")).not.toBeInTheDocument();
@@ -150,7 +159,7 @@ describe("turning sync on", () => {
     expect(box).toHaveValue(SECRET);
     expect(box).toHaveAttribute("autocomplete", "new-password");
     expect(box.form?.querySelector('input[autocomplete="username"]')).toHaveValue(
-      "mfa-provider sync secret",
+      "mfa-provider sync secret (Personal)",
     );
     const before = vi.mocked(api.expectSystemScreen).mock.calls.length;
 
@@ -172,7 +181,7 @@ describe("turning sync on", () => {
 
     expect(await screen.findByLabelText("Sync secret")).toHaveTextContent(SECRET);
     expect(screen.getByRole("img", { name: "QR code of the sync secret" })).toBeInTheDocument();
-    expect(api.syncBeginTurnOn).toHaveBeenCalledWith(PASSPHRASE);
+    expect(api.syncBeginTurnOn).toHaveBeenCalledWith("Personal", PASSPHRASE);
     const finish = screen.getByRole("button", { name: "Turn on sync" });
     expect(finish).toBeDisabled();
 
@@ -181,6 +190,18 @@ describe("turning sync on", () => {
 
     expect(await screen.findByRole("button", { name: "Sync now" })).toBeInTheDocument();
     expect(screen.queryByText(SECRET)).not.toBeInTheDocument();
+  });
+
+  it("copies the secret, and says when the clipboard is emptied", async () => {
+    const { user } = await toPassword();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await choosePassword(user, PASSPHRASE);
+
+    await click(user, "Copy secret");
+
+    expect(writeText).toHaveBeenCalledWith(SECRET);
+    expect(await screen.findByRole("status")).toHaveTextContent("emptied in 30 seconds");
   });
 
   it("warns that locking now makes the shown secret useless", async () => {
@@ -270,7 +291,7 @@ describe("joining", () => {
     expect(api.chooseSyncFile).toHaveBeenCalledWith("open");
     expect(secretBox).toHaveAttribute("type", "password");
     expect(secretBox.form?.querySelector('input[autocomplete="username"]')).toHaveValue(
-      "mfa-provider sync secret",
+      "mfa-provider sync secret (Sync)",
     );
     expect(screen.queryByLabelText("Sync password")).not.toBeInTheDocument();
 
@@ -328,7 +349,7 @@ describe("joining", () => {
       syncPreviewJoin: vi.fn().mockRejectedValue(refusal("sync_cannot_open")),
       syncChosenFingerprint: vi
         .fn()
-        .mockResolvedValue({ fingerprint: "9F3A-0C11", size_bytes: 12457 }),
+        .mockResolvedValue({ fingerprint: "9F3A-0C11", size_bytes: 12457, name: "Sync" }),
     });
 
     await enter(user);
@@ -336,19 +357,41 @@ describe("joining", () => {
     const seen = await screen.findByLabelText("File seen by this device");
     expect(seen).toHaveTextContent("9F3A-0C11, 12,457 bytes");
     expect(seen).toHaveTextContent("Show file fingerprint");
-    expect(api.syncChosenFingerprint).toHaveBeenCalledTimes(1);
+    expect(api.syncChosenFingerprint).toHaveBeenCalledTimes(2);
   });
 
-  it("does not make a second error out of a fingerprint that cannot be read", async () => {
-    const { user } = await toSecret({
-      syncPreviewJoin: vi.fn().mockRejectedValue(refusal("sync_file_missing")),
+  it("goes no further, and says so once, when the chosen file cannot be read", async () => {
+    await toSecret({
       syncChosenFingerprint: vi.fn().mockRejectedValue(refusal("sync_file_missing")),
     });
 
-    await enter(user);
-
     expect(await screen.findAllByRole("alert")).toHaveLength(1);
-    expect(screen.queryByLabelText("File seen by this device")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Sync secret")).not.toBeInTheDocument();
+  });
+
+  it("files the password and secret of a file from before names under the plain names", async () => {
+    await toSecret({
+      syncChosenFingerprint: vi
+        .fn()
+        .mockResolvedValue({ fingerprint: "AB12-CD34", size_bytes: 1, name: null }),
+    });
+
+    const box = await screen.findByLabelText<HTMLInputElement>("Sync secret");
+
+    expect(box.form?.querySelector('input[autocomplete="username"]')).toHaveValue(
+      "mfa-provider sync secret",
+    );
+    expect(screen.queryByText(/Name of this sync/)).not.toBeInTheDocument();
+  });
+
+  it("offers to scan the secret's QR code when there is a camera", async () => {
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: { enumerateDevices: vi.fn().mockResolvedValue([{ kind: "videoinput" }]) },
+      configurable: true,
+    });
+    await toSecret();
+
+    expect(await screen.findByRole("button", { name: "Scan its QR code" })).toBeInTheDocument();
   });
 
   it("lets the secret be typed again after a refusal", async () => {
@@ -396,12 +439,62 @@ describe("sync turned on", () => {
   it.each([
     ["older_than_seen", /older than one this device has seen/],
     ["old_password_returned", /old sync password opens the file again/],
+    ["renamed", /renamed the sync "Sync" to "Work"/],
+    ["name_clash", /calls a sync "Work", but a sync on this device already has that name/],
   ])("warns about %s", async (flag, warning) => {
-    const { user } = on({ syncNow: vi.fn().mockResolvedValue(outcome({ [flag]: true })) });
+    const value = flag === "renamed" ? { from: "Sync", to: "Work" } : flag === "name_clash" ? "Work" : true;
+    const { user } = on({ syncNow: vi.fn().mockResolvedValue(outcome({ [flag]: value })) });
 
     await click(user, "Sync now");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(warning);
+  });
+
+  it("refuses a name another sync here has, without asking the core, whatever the case", async () => {
+    const { api, user } = on();
+    await click(user, "Add another sync…");
+    await click(user, "Choose where to keep the file…");
+
+    await user.type(await screen.findByLabelText("Name of this sync"), " sync ");
+    await click(user, "Continue");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("already has that name");
+    expect(screen.queryByLabelText("Sync password")).not.toBeInTheDocument();
+    expect(api.syncBeginTurnOn).not.toHaveBeenCalled();
+  });
+
+  it("files each sync's password under its own name", async () => {
+    const { user } = on();
+    await click(user, "Add another sync…");
+    await click(user, "Choose where to keep the file…");
+    await user.type(await screen.findByLabelText("Name of this sync"), "Work");
+    await click(user, "Continue");
+
+    const box = await screen.findByLabelText<HTMLInputElement>("Sync password");
+
+    expect(box.form?.querySelector('input[autocomplete="username"]')).toHaveValue(
+      "mfa-provider sync password (Work)",
+    );
+  });
+
+  it("asks the core to rename in the file, and says every device takes the name over", async () => {
+    const { api, user } = on();
+    await choose(user, "Sync", "Rename…");
+
+    expect(await screen.findByText(/written into the sync file/)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Name of this sync"));
+    await user.type(screen.getByLabelText("Name of this sync"), "Home");
+    await click(user, "Save name");
+
+    expect(api.syncRename).toHaveBeenCalledWith("t1", "Home");
+  });
+
+  it("says another sync here has that name when a rename is refused", async () => {
+    const { user } = on({ syncRename: vi.fn().mockRejectedValue(refusal("sync_name_taken")) });
+    await choose(user, "Sync", "Rename…");
+    await click(user, "Save name");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("already has that name");
   });
 
   it("reports a round that failed", async () => {

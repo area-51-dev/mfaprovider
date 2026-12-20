@@ -101,8 +101,10 @@ export const ipc = {
   /** Opens the app's own file dialog; resolves to the picked path for display, or null. */
   chooseSyncFile: (purpose: SyncFilePurpose) =>
     call<string | null>("choose_sync_file", { purpose }),
-  syncBeginTurnOn: (syncPassword: string) =>
-    call<RevealedSyncSecret>("sync_begin_turn_on", { syncPassword }),
+  syncBeginTurnOn: (name: string, syncPassword: string) =>
+    call<RevealedSyncSecret>("sync_begin_turn_on", { name, syncPassword }),
+  /** The sync secret as typed text, from a picture of its QR code. */
+  syncSecretFromImage: (image: string) => call<string>("sync_secret_from_image", { image }),
   syncFinishTurnOn: () => call<void>("sync_finish_turn_on"),
   syncPreviewJoin: (secret: string, syncPassword: string) =>
     call<SyncJoinPreview>("sync_preview_join", { secret, syncPassword }),
@@ -118,7 +120,9 @@ export const ipc = {
   /** Forgets one sync target; its accounts stay on this device, or go with `keepRecords` false. */
   syncTurnOff: (target: string, devicePassword: string, keepRecords: boolean) =>
     call<void>("sync_turn_off", { target, devicePassword, keepRecords }),
-  syncRename: (target: string, name: string) => call<void>("sync_rename", { target, name }),
+  /** Writes the new name into the sync's file, so that every device takes it over. */
+  syncRename: (target: string, name: string) =>
+    call<SyncRoundView>("sync_rename", { target, name }),
   syncTargetNow: (target: string) => call<SyncRoundView>("sync_target_now", { target }),
   /** Locks the target's file with a new sync password; the old one is not needed. */
   syncChangePassword: (target: string, devicePassword: string, newPassword: string) =>

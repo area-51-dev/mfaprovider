@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use mfa_core::vault::{
     Clock, KdfParams, LeaveRecords, PendingJoin, PendingSyncSetup, ProviderConfig, Rng, Storage,
-    SyncError, SyncId, SyncSecret, SyncStatus, SyncStep, Upload, file_fingerprint,
+    SyncError, SyncId, SyncSecret, SyncStatus, SyncStep, Upload, file_fingerprint, file_name,
 };
 use mfa_sync::{
     ProviderError, ProviderRegistry, RoundOutcome, RoundSteps, StorageProvider, drive_round, look,
@@ -15,8 +15,8 @@ use mfa_sync::{
 
 use super::auto_sync::{INTERVAL_CHOICES_MINUTES, SyncHealth};
 use super::dto::{
-    AutoSyncView, FileFingerprintView, RevealedSyncSecret, SyncFailureView, SyncJoinPreview,
-    SyncProblemView, SyncRoundView, SyncStatusView, SyncTargetView,
+    AutoSyncView, FileFingerprintView, RenamedView, RevealedSyncSecret, SyncFailureView,
+    SyncJoinPreview, SyncProblemView, SyncRoundView, SyncStatusView, SyncTargetView,
 };
 use super::error::{IpcError, IpcErrorCode};
 use super::service::VaultService;
@@ -142,7 +142,30 @@ pub fn sync_change_password<S: Storage, C: Clock + Clone, R: Rng>(
         new_password,
         kdf,
     };
-    let outcome = sync_target(access, &providers, target, Some(lock))?;
+    let outcome = sync_target(access, &providers, target, Some(Change::Password(lock)))?;
+    access.with(|service| service.target_ended(target, None));
+    Ok(SyncRoundView::from(outcome))
+}
+
+/// Gives the sync another name, in its file, so that every device takes it over (ADR-0048).
+/// A refused name (taken here, or not a name) is the person's to read in the form; it is not a
+/// failed sync and is not noted as one.
+///
+/// # Errors
+/// The vault is locked, the target is unknown, the name is refused, or the file cannot be read
+/// or written.
+pub fn sync_rename<S: Storage, C: Clock + Clone, R: Rng>(
+    access: &impl ServiceAccess<S, C, R>,
+    target: &str,
+    name: &str,
+) -> Result<SyncRoundView, IpcError> {
+    let target = parse_target(target)?;
+    let providers = access.with(|service| {
+        service.require_unlocked()?;
+        service.session.sync_provider(target)?;
+        Ok::<_, IpcError>(Arc::clone(&service.providers))
+    })?;
+    let outcome = sync_target(access, &providers, target, Some(Change::Name(name)))?;
     access.with(|service| service.target_ended(target, None));
     Ok(SyncRoundView::from(outcome))
 }
@@ -226,6 +249,7 @@ fn fingerprint_of(
         .ok_or(IpcError::new(IpcErrorCode::SyncFileMissing))?;
     Ok(FileFingerprintView {
         fingerprint: file_fingerprint(&found.bytes).map_err(SyncError::File)?,
+        name: file_name(&found.bytes).map_err(SyncError::File)?,
         size_bytes: u64::try_from(found.bytes.len()).unwrap_or(u64::MAX),
     })
 }
@@ -258,14 +282,14 @@ fn sync_target<S: Storage, C: Clock + Clone, R: Rng>(
     access: &impl ServiceAccess<S, C, R>,
     providers: &ProviderRegistry,
     target: SyncId,
-    lock: Option<NewLock<'_>>,
+    change: Option<Change<'_>>,
 ) -> Result<RoundOutcome, IpcError> {
     let config = access.with(|service| service.session.sync_provider(target))?;
     let mut provider = providers.open(&config)?;
     let mut steps = SharedSteps {
         access,
         target,
-        lock,
+        change,
         vault: PhantomData,
     };
     Ok(drive_round(&mut provider, &mut steps)?)
@@ -282,11 +306,18 @@ struct NewLock<'a> {
     kdf: KdfParams,
 }
 
+/// What a round writes besides what it merged.
+#[derive(Clone, Copy)]
+enum Change<'a> {
+    Password(NewLock<'a>),
+    Name(&'a str),
+}
+
 /// The vault's side of a round, each call holding the service only for its own length.
 struct SharedSteps<'a, A, S, C, R> {
     access: &'a A,
     target: SyncId,
-    lock: Option<NewLock<'a>>,
+    change: Option<Change<'a>>,
     vault: Of<S, C, R>,
 }
 
@@ -298,9 +329,10 @@ where
     R: Rng,
 {
     fn merge(&mut self, file: &[u8]) -> Result<SyncStep, SyncError> {
-        self.access.with(|service| match self.lock {
+        self.access.with(|service| match self.change {
             None => service.session.sync(self.target, file),
-            Some(lock) => service.session.change_sync_password(
+            Some(Change::Name(name)) => service.session.rename_sync(self.target, file, name),
+            Some(Change::Password(lock)) => service.session.change_sync_password(
                 self.target,
                 lock.device_password,
                 file,
@@ -446,7 +478,9 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
                 && (!settings.enabled
                     || !in_step
                     || self.health.older_than_seen
-                    || self.health.old_password_returned),
+                    || self.health.old_password_returned
+                    || self.health.renamed.is_some()
+                    || self.health.name_clash.is_some()),
             last_good_ms: self.health.last_good_unix_ms,
             problem: self.health.problem.map(|problem| SyncProblemView {
                 code: problem.code,
@@ -454,6 +488,8 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
             }),
             older_than_seen: self.health.older_than_seen,
             old_password_returned: self.health.old_password_returned,
+            renamed: self.health.renamed.clone(),
+            name_clash: self.health.name_clash.clone(),
         }
     }
 
@@ -472,6 +508,7 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
     /// secret, so the user can keep it before anything is written.
     pub fn sync_begin_turn_on(
         &mut self,
+        name: &str,
         sync_password: &str,
         kdf: KdfParams,
     ) -> Result<RevealedSyncSecret, IpcError> {
@@ -482,7 +519,7 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         }
         let setup = self
             .session
-            .prepare_new_sync(sync_password, file.clone(), kdf)?;
+            .prepare_new_sync(name, sync_password, file.clone(), kdf)?;
         let shown = RevealedSyncSecret::of(setup.sync_secret());
         let setup = Box::new(setup);
         self.pending_sync = Some(PendingSync::TurnOn { setup, file });
@@ -586,11 +623,6 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         Ok(())
     }
 
-    pub fn sync_rename(&mut self, target: &str, name: &str) -> Result<(), IpcError> {
-        self.require_unlocked()?;
-        Ok(self.session.rename_sync(parse_target(target)?, name)?)
-    }
-
     pub fn sync_set_default(&mut self, target: &str) -> Result<(), IpcError> {
         self.require_unlocked()?;
         Ok(self.session.set_default_sync(parse_target(target)?)?)
@@ -619,6 +651,12 @@ fn combine(view: &mut SyncRoundView, outcome: RoundOutcome) {
     view.local_changed |= outcome.local_changed;
     view.older_than_seen |= outcome.older_than_seen;
     view.old_password_returned |= outcome.old_password_returned;
+    if outcome.renamed.is_some() {
+        view.renamed = outcome.renamed.map(RenamedView::from);
+    }
+    if outcome.name_clash.is_some() {
+        view.name_clash = outcome.name_clash;
+    }
 }
 
 fn failure(status: &SyncStatus, error: &IpcError) -> SyncFailureView {

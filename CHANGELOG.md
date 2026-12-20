@@ -12,6 +12,8 @@ First public release.
 - **Codes:** TOTP, HOTP and Steam Guard. Add an account by scanning a QR code (camera or image), from a link or by hand; import from other authenticator apps.
 - **Vault:** one encrypted file per device, opened with a device password, or with a fingerprint on Android. Accounts can be put in folders, which can be merged and sorted. Look-alike accounts are pointed out.
 - **Sync, without a server:** devices share an encrypted sync file that your own cloud app carries (OneDrive, Google Drive, Syncthing and others). Several sync targets, a history of what came in and went out, honest status of each sync, **Change sync password**, **Reconnect to file** after the file was deleted or renamed, and a non-secret file fingerprint to compare what two devices see.
+- **Sync names:** every sync has a name, kept in the sync file and shown by every device. Your password manager files the sync password and secret under it, so several syncs no longer overwrite each other's entries. Renaming reaches the other devices, which say so. Names are unique on a device.
+- **Sync secret by QR code:** scan the secret's QR code when joining, or copy it (the clipboard is emptied after 30 seconds).
 - **Windows and Android** (Linux packages: Debian/Ubuntu `.deb`, Fedora `.rpm`, AppImage).
 
 ### Security

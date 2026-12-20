@@ -4,6 +4,7 @@
 - Date: 2026-11-27
 - Related tasks: TASK-0017
 - Refines: ADR-0018
+- Refined by: ADR-0048 (the sync names carry the sync's own name)
 
 ## Context
 (User request, 2026-11-27.) Password managers should offer to store the device password, the sync password and the sync secret, each under its own name, so that none overwrites another. A manager files a login under a site (or app) and a user name. All screens of this app are one web origin (`tauri.localhost` or the platform's equivalent), so **separate domains are not possible**; the user name is what can differ.

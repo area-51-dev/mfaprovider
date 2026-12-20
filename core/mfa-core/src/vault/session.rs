@@ -25,8 +25,8 @@ mod history_tests;
 mod sync_ops;
 
 pub use sync_ops::{
-    JoinPreview, PendingJoin, PendingMove, PendingSyncSetup, SyncError, SyncStatus, SyncStep,
-    Upload, MIN_SYNC_PASSWORD_CHARS,
+    JoinPreview, PendingJoin, PendingMove, PendingSyncSetup, Renamed, SyncError, SyncStatus,
+    SyncStep, Upload, MIN_SYNC_PASSWORD_CHARS,
 };
 
 #[derive(Debug, Error, PartialEq, Eq)]

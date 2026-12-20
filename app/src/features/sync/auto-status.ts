@@ -46,7 +46,7 @@ export function attentionOf(auto: AutoSyncView): Attention {
       text: `Sync has not worked since ${timeOfDay(auto.problem.since_ms)}. ${describeCode(auto.problem.code)}`,
     };
   }
-  if (auto.older_than_seen || auto.old_password_returned) {
+  if (auto.older_than_seen || auto.old_password_returned || auto.renamed || auto.name_clash) {
     return {
       kind: "warning",
       text: "A sync warning has not been read yet. Open the Sync screen to read it.",

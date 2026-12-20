@@ -7,4 +7,8 @@ export type FileFingerprintView = {
 /**
  * Eight hex digits of the file's header, as `AB12-CD34`.
  */
-fingerprint: string, size_bytes: number, };
+fingerprint: string, size_bytes: number, 
+/**
+ * What the file calls the sync; absent in a file from before names.
+ */
+name: string | null, };

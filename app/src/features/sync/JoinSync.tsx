@@ -4,8 +4,10 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { CredentialName } from "@/features/credentials/CredentialName";
-import { SYNC_PASSWORD_NAME, SYNC_SECRET_NAME } from "@/features/credentials/credential-names";
+import { syncPasswordName, syncSecretName } from "@/features/credentials/credential-names";
+import { CameraScanner, useHasCamera } from "@/features/entries/CameraStep";
 import { useApi } from "@/ipc/api-context";
+import { describeError } from "@/ipc/error-message";
 import type { FileFingerprintView } from "@/ipc/generated/FileFingerprintView";
 import type { SyncJoinPreview } from "@/ipc/generated/SyncJoinPreview";
 
@@ -28,20 +30,34 @@ export function JoinSync({
   onJoined: (firstRound: RoundReport) => void;
   onCancel: () => void;
 }) {
+  const api = useApi();
   const [file, setFile] = useState<string | null>(null);
+  const [named, setNamed] = useState<{ name: string | null } | null>(null);
+  const [readProblem, setReadProblem] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [preview, setPreview] = useState<SyncJoinPreview | null>(null);
   useDropPendingSyncOnLeave();
 
-  function step() {
+  function chosen(path: string) {
+    setFile(path);
+    setNamed(null);
+    setReadProblem(null);
+    api.syncChosenFingerprint().then(
+      ({ name }) => setNamed({ name }),
+      (error) => setReadProblem(describeError(error)),
+    );
+  }
+
+  function step(syncName: string | null) {
     if (preview !== null) {
       return <JoinPreviewStep preview={preview} onJoined={onJoined} />;
     }
     if (secret === null) {
-      return <SyncSecretForm onSubmit={setSecret} />;
+      return <SyncSecretForm syncName={syncName} onSubmit={setSecret} />;
     }
     return (
       <OpenSyncFileForm
+        syncName={syncName}
         secret={secret}
         onOpened={(found) => {
           setSecret(null);
@@ -55,11 +71,24 @@ export function JoinSync({
   return (
     <div className="flex flex-col gap-3">
       {file === null ? (
-        <ChooseSyncFile purpose="open" label="Choose the sync file…" onChosen={setFile} />
+        <ChooseSyncFile purpose="open" label="Choose the sync file…" onChosen={chosen} />
       ) : (
         <>
           <ChosenFile file={file} />
-          {step()}
+          {readProblem !== null && <Problem text={readProblem} />}
+          {readProblem === null && named === null && (
+            <p className="text-sm text-muted-foreground">Reading the file…</p>
+          )}
+          {named !== null && (
+            <>
+              {named.name !== null && (
+                <p className="text-sm">
+                  Name of this sync: <strong>{named.name}</strong>
+                </p>
+              )}
+              {step(named.name)}
+            </>
+          )}
         </>
       )}
       <Button variant="outline" className="self-start" onClick={onCancel}>
@@ -69,12 +98,32 @@ export function JoinSync({
   );
 }
 
-function SyncSecretForm({ onSubmit }: { onSubmit: (secret: string) => void }) {
+function SyncSecretForm({
+  syncName,
+  onSubmit,
+}: {
+  syncName: string | null;
+  onSubmit: (secret: string) => void;
+}) {
+  const api = useApi();
   const [secret, setSecret] = useState("");
+  const [scanning, setScanning] = useState(false);
+  const hasCamera = useHasCamera();
 
   function submit(event: FormEvent) {
     event.preventDefault();
     onSubmit(secret);
+  }
+
+  if (scanning) {
+    return (
+      <>
+        <CameraScanner read={api.syncSecretFromImage} onFound={onSubmit} />
+        <Button variant="outline" className="self-start" onClick={() => setScanning(false)}>
+          Type it instead
+        </Button>
+      </>
+    );
   }
 
   return (
@@ -82,7 +131,7 @@ function SyncSecretForm({ onSubmit }: { onSubmit: (secret: string) => void }) {
       <p className="text-sm text-muted-foreground">
         Type the sync secret from your recovery sheet. A device that has joined can also show it.
       </p>
-      <CredentialName name={SYNC_SECRET_NAME} />
+      <CredentialName name={syncSecretName(syncName)} />
       <Label htmlFor="sync-secret">Sync secret</Label>
       <PasswordInput
         id="sync-secret"
@@ -92,18 +141,27 @@ function SyncSecretForm({ onSubmit }: { onSubmit: (secret: string) => void }) {
         value={secret}
         onChange={(event) => setSecret(event.target.value)}
       />
-      <Button type="submit" className="self-start" disabled={secret === ""}>
-        Continue
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={secret === ""}>
+          Continue
+        </Button>
+        {hasCamera && (
+          <Button type="button" variant="outline" onClick={() => setScanning(true)}>
+            Scan its QR code
+          </Button>
+        )}
+      </div>
     </form>
   );
 }
 
 function OpenSyncFileForm({
+  syncName,
   secret,
   onOpened,
   onChangeSecret,
 }: {
+  syncName: string | null;
   secret: string;
   onOpened: (preview: SyncJoinPreview) => void;
   onChangeSecret: () => void;
@@ -128,7 +186,7 @@ function OpenSyncFileForm({
 
   return (
     <form className="flex flex-col gap-2" onSubmit={submit}>
-      <CredentialName name={SYNC_PASSWORD_NAME} />
+      <CredentialName name={syncPasswordName(syncName)} />
       <Label htmlFor="join-sync-password">Sync password</Label>
       <PasswordInput
         id="join-sync-password"

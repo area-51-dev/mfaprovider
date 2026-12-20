@@ -40,13 +40,14 @@ pub use merge::{merge, Merged};
 pub use model::{Entry, EntryId, Extra, Folder, Placement, Tombstone, VaultData};
 pub use rng::Rng;
 pub use session::{
-    JoinPreview, LockPolicy, PendingJoin, PendingMove, PendingSyncSetup, SessionError, SyncError,
-    SyncStatus, SyncStep, SystemEvent, Upload, VaultSession, MIN_SYNC_PASSWORD_CHARS,
+    JoinPreview, LockPolicy, PendingJoin, PendingMove, PendingSyncSetup, Renamed, SessionError,
+    SyncError, SyncStatus, SyncStep, SystemEvent, Upload, VaultSession, MIN_SYNC_PASSWORD_CHARS,
 };
 pub use storage::{MemoryStorage, Storage, StorageError};
 pub use sync_file::{
-    file_fingerprint, open_with_master_key, open_with_password, MasterKey, OpenedSyncFile,
-    SyncFileError, SyncHeader, SyncId, MAX_SYNC_FILE_LENGTH, SYNC_ID_LENGTH,
+    file_fingerprint, file_name, is_valid_name, open_with_master_key, open_with_password,
+    MasterKey, OpenedSyncFile, SyncFileError, SyncHeader, SyncId, MAX_SYNC_FILE_LENGTH,
+    SYNC_ID_LENGTH,
 };
 pub use sync_secret::{SyncSecret, SyncSecretError, SYNC_SECRET_LENGTH};
 pub use sync_state::{ProviderConfig, SyncState};

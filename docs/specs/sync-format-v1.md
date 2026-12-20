@@ -74,8 +74,20 @@ Inside its **encrypted local vault payload**, under the top-level key `sync`, as
 ## What the file reveals
 That it is an mfa-provider sync file, its `sync_id`, the Argon2 settings, and its size rounded up to 1 KiB. Without the master key, nothing about the accounts.
 
+## Version 2: the sync's name (ADR-0048)
+Files written by this version of the app have `version` = `2`. After the 125-byte password slot (offsets `0..125`) come, before the body nonce:
+
+| Size | Field | Meaning |
+|-----:|-------|---------|
+| 1 | `name_len` | length of `name` in bytes, 1 to 255 |
+| `name_len` | `name` | UTF-8, 1 to 64 characters, no control characters, no space at either end |
+
+so the body nonce starts at `126 + name_len` and everything after it moves by the same amount. The body's AAD is the whole header: the slot, `name_len` and `name`. Version 1 files (no name) are still read.
+
+**The slot does not depend on the version field.** The AAD of `wrapped_mk` and the lock id (SHA-256 of the slot) are computed with the version field read as `1`, so that a version 1 slot can be re-stamped as version 2 and renamed without the sync password. A rename or an upgrade changes the name, the version and the body, not the lock.
+
 ## Golden vector
-To be added with the implementation: fixed password, secret, keys, nonces and payload giving fixed file bytes.
+The unit test `golden_vector` in `sync_file.rs` pins the SHA-256 of a version 2 file made from a fixed password, secret, keys, nonces, name and payload.
 
 ## Note on payload versions (2026-12-02, ADR-0034)
 The vault payload moved to version 3 for the local vault only (a list of sync targets, see [vault-format-v3.md](vault-format-v3.md)). The sync file's payload `"v"` is **not** kept in step with it: it stays at 2, because the shared vault data did not change. A reader of this file accepts payload versions 1 and 2 and refuses higher ones.

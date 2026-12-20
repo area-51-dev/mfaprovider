@@ -22,7 +22,12 @@ function outcomeOf(round: SyncRoundView): Message {
     const names = round.failed.map((failure) => failure.name).join(", ");
     return { kind: "error", text: `Could not sync: ${names}.` };
   }
-  if (round.older_than_seen || round.old_password_returned) {
+  if (
+    round.older_than_seen ||
+    round.old_password_returned ||
+    round.renamed ||
+    round.name_clash
+  ) {
     return { kind: "warning", text: "Synced, with a warning. Open the Sync screen to read it." };
   }
   return { kind: "ok", text: "Synced." };

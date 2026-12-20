@@ -193,7 +193,7 @@ impl Device {
     fn turn_on(&mut self, location: &str) -> (Vec<u8>, SyncSecret) {
         let pending = self
             .session
-            .prepare_new_sync(SYNC_PASSWORD, at(location), kdf())
+            .prepare_new_sync(DEFAULT_SYNC_NAME, SYNC_PASSWORD, at(location), kdf())
             .unwrap();
         let (file, secret) = (pending.file().to_vec(), pending.sync_secret().clone());
         self.session.commit_new_sync(pending).unwrap();
@@ -288,7 +288,7 @@ fn turning_sync_on_changes_nothing_until_it_is_committed() {
     let before = first.storage.bytes();
     let pending = first
         .session
-        .prepare_new_sync(SYNC_PASSWORD, at(HERE), kdf())
+        .prepare_new_sync(DEFAULT_SYNC_NAME, SYNC_PASSWORD, at(HERE), kdf())
         .unwrap();
     assert_eq!(first.storage.bytes(), before);
     assert_eq!(first.session.sync_statuses(), Ok(vec![]));
@@ -318,20 +318,21 @@ fn a_sync_password_needs_twelve_characters() {
     let mut first = device(1, &FakeClock::new());
     let short = first
         .session
-        .prepare_new_sync("elevenchars", at(HERE), kdf());
+        .prepare_new_sync(DEFAULT_SYNC_NAME, "elevenchars", at(HERE), kdf());
     assert_eq!(short.unwrap_err(), SyncError::PasswordTooShort);
     let enough = first
         .session
-        .prepare_new_sync("twelve chars", at(HERE), kdf());
+        .prepare_new_sync(DEFAULT_SYNC_NAME, "twelve chars", at(HERE), kdf());
     assert!(enough.is_ok());
 }
 
 #[test]
 fn a_weak_sync_password_is_refused_however_long() {
     let mut first = device(1, &FakeClock::new());
-    let weak = first
-        .session
-        .prepare_new_sync("passwordpassword", at(HERE), kdf());
+    let weak =
+        first
+            .session
+            .prepare_new_sync(DEFAULT_SYNC_NAME, "passwordpassword", at(HERE), kdf());
     assert_eq!(weak.unwrap_err(), SyncError::PasswordTooWeak);
 }
 
@@ -440,6 +441,8 @@ fn a_round_with_nothing_new_writes_neither_the_file_nor_the_vault() {
         local_changed: false,
         older_than_seen: false,
         old_password_returned: false,
+        renamed: None,
+        name_clash: None,
     };
     assert_eq!(step, nothing);
     assert_eq!(pair.first.storage.bytes(), before);
@@ -585,6 +588,13 @@ fn after_a_new_master_key_other_devices_must_join_again() {
     assert_ne!(pair.secret, new_secret);
     let refused = pair.second.session.sync_only(&new_cloud);
     assert_eq!(refused, Err(SyncError::File(SyncFileError::OtherMasterKey)));
+    let still_named_alike =
+        pair.second
+            .session
+            .prepare_join(&new_cloud, new_secret.clone(), SYNC_PASSWORD, at(HERE));
+    assert_eq!(still_named_alike.err(), Some(SyncError::NameTaken));
+    let password = pair.second.password.clone();
+    pair.second.session.disable_only(&password).unwrap();
     pair.second.join(&mut new_cloud, &new_secret);
     assert_eq!(pair.second.names(), ["a", "b"]);
 }
@@ -1050,4 +1060,41 @@ fn folders_merged_on_one_device_are_merged_on_the_other_after_a_sync() {
     assert_eq!(data.folders.len(), 1);
     assert_eq!(data.folders[0].id, theirs);
     assert!(data.entries.iter().all(|e| e.folder == Some(theirs)));
+}
+
+#[test]
+fn another_device_takes_over_a_rename_and_says_so_once() {
+    let mut pair = pair();
+    let target = pair.first.session.only();
+    let step = pair
+        .first
+        .session
+        .rename_sync(target, &pair.cloud, "  Home ")
+        .unwrap();
+    assert_eq!(
+        pair.first.session.sync_statuses().unwrap()[0].name,
+        DEFAULT_SYNC_NAME,
+        "the name changes once the file has been written"
+    );
+    pair.first.write(&mut pair.cloud, step.upload);
+    assert_eq!(pair.first.session.sync_statuses().unwrap()[0].name, "Home");
+
+    let (_, told) = pair.second.sync(&mut pair.cloud);
+    assert_eq!(
+        told.renamed,
+        Some(Renamed {
+            from: DEFAULT_SYNC_NAME.into(),
+            to: "Home".into()
+        })
+    );
+    assert_eq!(pair.second.session.sync_statuses().unwrap()[0].name, "Home");
+    let (_, again) = pair.second.sync(&mut pair.cloud);
+    assert_eq!(again.renamed, None);
+}
+
+#[test]
+fn a_joining_device_takes_the_name_from_the_file() {
+    let mut pair = pair();
+    let statuses = pair.second.session.sync_statuses().unwrap();
+    assert_eq!(statuses[0].name, DEFAULT_SYNC_NAME);
 }

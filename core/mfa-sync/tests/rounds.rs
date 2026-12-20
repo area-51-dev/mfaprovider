@@ -111,7 +111,7 @@ fn pair() -> Pair {
     let mut cloud = MemoryProvider::new();
 
     let setup = first
-        .prepare_new_sync(SYNC_PASSWORD, config(), KdfParams::MINIMUM)
+        .prepare_new_sync("Sync", SYNC_PASSWORD, config(), KdfParams::MINIMUM)
         .unwrap();
     cloud.create(setup.file()).unwrap();
     let secret = setup.sync_secret().clone();

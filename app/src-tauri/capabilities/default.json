@@ -69,6 +69,7 @@
     "allow-sync-target-now",
     "allow-sync-change-password",
     "allow-sync-reconnect",
+    "allow-sync-secret-from-image",
     "allow-sync-file-fingerprint",
     "allow-sync-chosen-fingerprint",
     "allow-sync-set-default",

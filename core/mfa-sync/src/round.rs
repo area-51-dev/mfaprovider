@@ -1,5 +1,5 @@
 use mfa_core::vault::{
-    Clock, KdfParams, ProviderConfig, Rng, Storage, SyncError, SyncId, SyncStep, Upload,
+    Clock, KdfParams, ProviderConfig, Renamed, Rng, Storage, SyncError, SyncId, SyncStep, Upload,
     VaultSession,
 };
 use thiserror::Error;
@@ -9,7 +9,7 @@ use crate::provider::{ProviderError, StorageProvider};
 /// How often a round starts over when the file changes under it.
 const ATTEMPTS: usize = 3;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 // Four independent facts about one round, not a state that an enum could name.
 #[allow(clippy::struct_excessive_bools)]
 pub struct RoundOutcome {
@@ -19,6 +19,10 @@ pub struct RoundOutcome {
     pub older_than_seen: bool,
     /// A password this device replaced opens the file again.
     pub old_password_returned: bool,
+    /// The file gave the sync another name, which this device took over.
+    pub renamed: Option<Renamed>,
+    /// The file's name is another sync's name here, so this device kept its own.
+    pub name_clash: Option<String>,
 }
 
 /// Whatever the error, what had already been merged into the vault stays saved there.
@@ -123,6 +127,12 @@ pub fn drive_round(
         outcome.local_changed |= result.local_changed;
         outcome.older_than_seen |= result.older_than_seen;
         outcome.old_password_returned |= result.old_password_returned;
+        if result.renamed.is_some() {
+            outcome.renamed.clone_from(&result.renamed);
+        }
+        if result.name_clash.is_some() {
+            outcome.name_clash.clone_from(&result.name_clash);
+        }
         let Some(upload) = result.upload else {
             return Ok(outcome);
         };

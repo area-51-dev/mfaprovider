@@ -3,6 +3,18 @@ import { vi } from "vitest";
 import type { VaultApi } from "@/ipc/api-context";
 
 import type { AutoSyncView } from "@/ipc/generated/AutoSyncView";
+import type { SyncRoundView } from "@/ipc/generated/SyncRoundView";
+
+/** A round that found nothing to do. */
+export const NOTHING_NEW: SyncRoundView = {
+  wrote: false,
+  local_changed: false,
+  older_than_seen: false,
+  old_password_returned: false,
+  renamed: null,
+  name_clash: null,
+  failed: [],
+};
 
 /** Automatic sync on, the last round worked and nothing is waiting. */
 export const IN_STEP: AutoSyncView = {
@@ -14,6 +26,8 @@ export const IN_STEP: AutoSyncView = {
   problem: null,
   older_than_seen: false,
   old_password_returned: false,
+  renamed: null,
+  name_clash: null,
 };
 
 /** An API whose every call resolves to nothing, unless overridden; calls are recorded by vi.fn. */
@@ -80,40 +94,27 @@ export function fakeApi(overrides: Partial<VaultApi> = {}): VaultApi {
     }),
     chooseSyncFile: vi.fn().mockResolvedValue(null),
     syncBeginTurnOn: vi.fn().mockResolvedValue({ sync_secret_text: "", qr_svg: null }),
+    syncSecretFromImage: vi.fn().mockResolvedValue(""),
     syncFinishTurnOn: resolved(),
     syncPreviewJoin: vi.fn().mockResolvedValue({ added: 0, duplicates: 0, removed: 0 }),
     syncFinishJoin: resolved(),
     syncCancel: resolved(),
-    syncNow: vi.fn().mockResolvedValue({
-      wrote: false,
-      local_changed: false,
-      older_than_seen: false,
-      old_password_returned: false,
-      failed: [],
-    }),
+    syncNow: vi.fn().mockResolvedValue(NOTHING_NEW),
     syncLook: vi.fn().mockResolvedValue(false),
     deviceCode: vi.fn().mockResolvedValue(null),
     syncRevealSecret: vi.fn().mockResolvedValue({ sync_secret_text: "", qr_svg: null }),
     syncTurnOff: resolved(),
-    syncChangePassword: vi.fn().mockResolvedValue({
-      wrote: true,
-      local_changed: false,
-      older_than_seen: false,
-      old_password_returned: false,
-      failed: [],
-    }),
-    syncRename: resolved(),
+    syncChangePassword: vi.fn().mockResolvedValue({ ...NOTHING_NEW, wrote: true }),
+    syncRename: vi.fn().mockResolvedValue(NOTHING_NEW),
     syncReconnect: resolved(),
-    syncFileFingerprint: vi.fn().mockResolvedValue({ fingerprint: "AB12-CD34", size_bytes: 12457 }),
-    syncChosenFingerprint: vi.fn().mockResolvedValue({ fingerprint: "AB12-CD34", size_bytes: 12457 }),
+    syncFileFingerprint: vi
+      .fn()
+      .mockResolvedValue({ fingerprint: "AB12-CD34", size_bytes: 12457, name: "Sync" }),
+    syncChosenFingerprint: vi
+      .fn()
+      .mockResolvedValue({ fingerprint: "AB12-CD34", size_bytes: 12457, name: "Sync" }),
     syncOpenKeeper: resolved(),
-    syncTargetNow: vi.fn().mockResolvedValue({
-      wrote: false,
-      local_changed: false,
-      older_than_seen: false,
-      old_password_returned: false,
-      failed: [],
-    }),
+    syncTargetNow: vi.fn().mockResolvedValue(NOTHING_NEW),
     syncSetDefault: resolved(),
     setAutoSync: resolved(),
     syncWarningsSeen: resolved(),

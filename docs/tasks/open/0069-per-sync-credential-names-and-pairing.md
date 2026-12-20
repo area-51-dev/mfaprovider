@@ -27,5 +27,7 @@ Each sync file has its own "name in password manager" for its sync secret and sy
 ## Progress log (append-only, dated)
 - 2026-12-20: Task created; options put to the user.
 
+- 2026-12-20: Done and tested in core (408 tests), shell (289) and UI. Format version 2 with the name; rename writes the file (no password needed: the slot is untouched, lock id and AAD of the wrapped key use the version-1 form); other devices adopt a rename and report it; clash reported and own name kept; join refused if the name is taken; old (version 1) files get the writing device's name. Secret QR scan through a new `sync_secret_from_image` command and a generic `CameraScanner`; copy-secret button. Not yet tried on phone/PC with a real password manager.
+
 ## Next step
-Core: file format version 2 in sync_file.rs, then sync_ops.
+Run scripts/check.sh, commit and push; then the user tries it on the phone and PC (rename, join with scan, password manager names). The existing syncs are version 1 files: the first sync after the update upgrades them to version 2 with the local name.

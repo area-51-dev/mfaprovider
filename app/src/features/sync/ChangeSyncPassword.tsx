@@ -39,6 +39,7 @@ export function ChangeSyncPassword({
     case "choosing":
       return (
         <NewSyncPasswordForm
+          syncName={target.name}
           intro={INTRO}
           passwordLabel="New sync password"
           repeatLabel="Repeat new sync password"

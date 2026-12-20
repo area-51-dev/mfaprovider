@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use mfa_core::otp::{OtpRegistry, ParamKind, ParamSpec, Params};
 use mfa_core::password_strength::PasswordStrength;
 use mfa_core::secret::Secret;
+use mfa_core::vault::Renamed;
 use mfa_core::vault::{
     CodeOutcome, Entry, EntryChanges, EntryCode, EntryId, JoinPreview, NewEntry, SyncSecret,
     VaultData,
@@ -89,6 +90,10 @@ pub struct AutoSyncView {
     /// A warning of an earlier round the user has not seen yet.
     pub older_than_seen: bool,
     pub old_password_returned: bool,
+    /// Another device renamed a sync; this device has taken the name over.
+    pub renamed: Option<RenamedView>,
+    /// A name another device gave a sync is another sync's name here.
+    pub name_clash: Option<String>,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -147,6 +152,25 @@ pub struct FileFingerprintView {
     pub fingerprint: String,
     #[ts(type = "number")]
     pub size_bytes: u64,
+    /// What the file calls the sync; absent in a file from before names.
+    pub name: Option<String>,
+}
+
+/// Another device gave a sync a new name, which this device took over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct RenamedView {
+    pub from: String,
+    pub to: String,
+}
+
+impl From<Renamed> for RenamedView {
+    fn from(renamed: Renamed) -> Self {
+        Self {
+            from: renamed.from,
+            to: renamed.to,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -160,6 +184,8 @@ pub struct SyncRoundView {
     pub older_than_seen: bool,
     /// A sync password this device replaced opens the file again.
     pub old_password_returned: bool,
+    pub renamed: Option<RenamedView>,
+    pub name_clash: Option<String>,
     /// Targets that could not be synced, while the others were. Empty when all worked.
     pub failed: Vec<SyncFailureView>,
 }
@@ -179,6 +205,8 @@ impl From<RoundOutcome> for SyncRoundView {
             local_changed: outcome.local_changed,
             older_than_seen: outcome.older_than_seen,
             old_password_returned: outcome.old_password_returned,
+            renamed: outcome.renamed.map(RenamedView::from),
+            name_clash: outcome.name_clash,
             failed: Vec::new(),
         }
     }

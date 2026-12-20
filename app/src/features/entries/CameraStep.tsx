@@ -57,20 +57,36 @@ export function useHasCamera(): boolean {
   return found;
 }
 
-/**
- * Shows the camera and hands every few frames to the core, which is the only place a QR code
- * is read. Stops as soon as an account is found, and whenever the screen goes away.
- */
+/** Scans for accounts. */
 export function CameraStep({
   onDrafts,
-  grab = grabFrame,
+  grab,
 }: {
   onDrafts: (drafts: DraftView[]) => void;
   grab?: FrameGrabber;
 }) {
   const api = useApi();
+  return <CameraScanner read={api.draftFromImage} onFound={onDrafts} grab={grab} />;
+}
+
+/**
+ * Shows the camera and hands every few frames to the core through `read`, which is the only
+ * place a QR code is read. `read` refuses a frame that holds nothing it wants. Stops as soon as
+ * it gives something, and whenever the screen goes away.
+ */
+export function CameraScanner<T>({
+  read,
+  onFound,
+  grab = grabFrame,
+}: {
+  read: (imageBase64: string) => Promise<T>;
+  onFound: (found: T) => void;
+  grab?: FrameGrabber;
+}) {
+  const api = useApi();
   const video = useRef<HTMLVideoElement>(null);
-  const found = useRef(onDrafts);
+  const found = useRef(onFound);
+  const reader = useRef(read);
   const [problem, setProblem] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -78,7 +94,8 @@ export function CameraStep({
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    found.current = onDrafts;
+    found.current = onFound;
+    reader.current = read;
   });
 
   useEffect(() => {
@@ -104,10 +121,10 @@ export function CameraStep({
           return;
         }
         const image = await fileToBase64(new File([blob], "frame.jpg", { type: blob.type }));
-        const drafts = await api.draftFromImage(image);
+        const result = await reader.current(image);
         if (!stopped) {
           stop();
-          found.current(drafts);
+          found.current(result);
         }
       } catch (error) {
         const message = describeError(error);

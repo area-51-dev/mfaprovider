@@ -451,11 +451,22 @@ pub async fn choose_sync_file(
 #[tauri::command]
 pub async fn sync_begin_turn_on(
     state: State<'_, AppState>,
+    name: String,
     sync_password: String,
 ) -> Result<RevealedSyncSecret, IpcError> {
     let sync_password = Zeroizing::new(sync_password);
     let kdf = tuned_kdf_params();
-    state.service().sync_begin_turn_on(&sync_password, kdf)
+    state
+        .service()
+        .sync_begin_turn_on(&name, &sync_password, kdf)
+}
+
+#[tauri::command]
+pub async fn sync_secret_from_image(
+    state: State<'_, AppState>,
+    image: String,
+) -> Result<String, IpcError> {
+    state.service().sync_secret_from_image(&image)
 }
 
 #[tauri::command]
@@ -529,8 +540,8 @@ pub async fn sync_rename(
     state: State<'_, AppState>,
     target: String,
     name: String,
-) -> Result<(), IpcError> {
-    state.service().sync_rename(&target, &name)
+) -> Result<SyncRoundView, IpcError> {
+    sync_service::sync_rename(&*state, &target, &name)
 }
 
 #[tauri::command]

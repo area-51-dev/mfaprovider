@@ -4,9 +4,20 @@
  * them under one name overwrites one with the other. Renaming one orphans what users saved.
  */
 export const ZIP_PASSWORD_NAME = "mfa-provider ZIP file password";
-/** These two are the same on every device, unlike the device password's name. */
+/**
+ * A sync's password and secret are filed under the sync's name, which every device that joined
+ * it shows alike (ADR-0048). A file from before names has none and keeps the plain names.
+ */
 export const SYNC_PASSWORD_NAME = "mfa-provider sync password";
 export const SYNC_SECRET_NAME = "mfa-provider sync secret";
+
+export function syncPasswordName(syncName: string | null): string {
+  return syncName === null ? SYNC_PASSWORD_NAME : `${SYNC_PASSWORD_NAME} (${syncName})`;
+}
+
+export function syncSecretName(syncName: string | null): string {
+  return syncName === null ? SYNC_SECRET_NAME : `${SYNC_SECRET_NAME} (${syncName})`;
+}
 
 const DEVICE_CODE_KEY = "mfa-device-code";
 const DEVICE_CODE = /^[0-9a-f]{4}$/;

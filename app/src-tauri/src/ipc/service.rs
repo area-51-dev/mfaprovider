@@ -7,7 +7,7 @@ use base64::engine::general_purpose::STANDARD;
 use mfa_core::biometric::NoBiometrics;
 use mfa_core::otp::OtpRegistry;
 use mfa_core::vault::{
-    Clock, EntryChanges, KdfParams, LockPolicy, NewEntry, ProviderConfig, Rng, Storage,
+    Clock, EntryChanges, KdfParams, LockPolicy, NewEntry, ProviderConfig, Rng, Storage, SyncSecret,
     SystemEvent, VaultSession,
 };
 use std::sync::Arc;
@@ -225,6 +225,18 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         }
         self.drafts = drafts;
         Ok(draft_views(&self.drafts))
+    }
+
+    /// Reads a sync secret from its QR code in an image (given as base64), as the text a
+    /// person would type. Other QR codes in the image are ignored.
+    pub fn sync_secret_from_image(&mut self, image_base64: &str) -> Result<String, IpcError> {
+        self.require_unlocked()?;
+        let bytes = decode_base64_image(image_base64)?;
+        decode_qr_image(&bytes)?
+            .iter()
+            .find_map(|text| SyncSecret::parse(text).ok())
+            .map(|secret| secret.to_text().as_str().to_owned())
+            .ok_or_else(|| IpcError::invalid_input("the QR code is not a sync secret"))
     }
 
     /// Adds a draft with the user's edits; on success all drafts are dropped.
@@ -1320,6 +1332,20 @@ mod tests {
                 .as_deref(),
             Some("this is not an otpauth:// link")
         );
+    }
+
+    #[test]
+    fn a_sync_secret_is_read_from_its_qr_code_and_nothing_else_is() {
+        let (mut service, _, _) = unlocked();
+        let secret = SyncSecret::from_bytes([7; 16]);
+        let image = qr_png_base64(&[&link("alice"), &secret.to_qr_payload()]);
+        assert_eq!(
+            service.sync_secret_from_image(&image).unwrap(),
+            *secret.to_text()
+        );
+        let other = qr_png_base64(&[&link("alice")]);
+        let refused = service.sync_secret_from_image(&other).unwrap_err();
+        assert_eq!(refused.code, IpcErrorCode::InvalidInput);
     }
 
     #[test]

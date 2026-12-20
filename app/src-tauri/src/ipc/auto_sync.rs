@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use mfa_core::vault::SyncId;
 
-use super::dto::SyncRoundView;
+use super::dto::{RenamedView, SyncRoundView};
 use super::error::{IpcError, IpcErrorCode};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +46,8 @@ pub struct SyncHealth {
     /// Warnings of any round since the user last saw them.
     pub older_than_seen: bool,
     pub old_password_returned: bool,
+    pub renamed: Option<RenamedView>,
+    pub name_clash: Option<String>,
     /// How the latest sync of each target went.
     pub targets: HashMap<SyncId, TargetHealth>,
 }
@@ -74,6 +76,12 @@ impl SyncHealth {
         if let Ok(view) = result {
             self.older_than_seen |= view.older_than_seen;
             self.old_password_returned |= view.old_password_returned;
+            if view.renamed.is_some() {
+                self.renamed.clone_from(&view.renamed);
+            }
+            if view.name_clash.is_some() {
+                self.name_clash.clone_from(&view.name_clash);
+            }
         }
         match failure {
             None => {
@@ -120,6 +128,8 @@ impl SyncHealth {
     pub fn warnings_seen(&mut self) {
         self.older_than_seen = false;
         self.old_password_returned = false;
+        self.renamed = None;
+        self.name_clash = None;
     }
 }
 

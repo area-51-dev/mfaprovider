@@ -25,6 +25,8 @@ const MESSAGES: Record<IpcErrorCode, string> = {
     "The sync password or sync secret is wrong, or the file is damaged.",
   sync_busy: "The sync file kept changing. Try again in a moment.",
   sync_unavailable: "The sync file could not be read or written.",
+  sync_name_taken:
+    "Another sync on this device already has that name. Rename that one first, or turn it off if it is an old copy of this sync.",
   invalid_input: "Some of the input is not valid.",
   unsupported: "This account type is not supported by this version.",
   storage_failed: "The vault file could not be read or written.",

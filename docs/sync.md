@@ -54,17 +54,22 @@ Press **Sync** above your account list. On a computer you choose the file in the
 
 ### Turn it on (first device)
 1. Press **Turn on sync…** and choose where the sync file goes, in a folder your cloud app carries. On a phone the picker creates an empty file first; if you stop before the last step, delete that empty file yourself. **OneDrive does not offer "create a file" to other apps, so it is missing from that list.** For OneDrive, make an empty file named `mfa-provider.mfasync` in the folder yourself (for example on your computer), wait until it has synced, then press **Use an empty file I made…** and pick it. A file that holds only blank space is fine; one that holds anything else is refused.
-2. Choose a sync password. A long passphrase that you use nowhere else is best. One rated below "Fair" is refused ([ADR-0024](adr/0024-password-strength-meter.md), proposed); aim for "Strong", because whoever gets the file and the secret can keep guessing.
-3. The app shows the sync secret. Save your **recovery sheet** (see below), tick that you have, and press **Turn on sync**. Only now is the file written. If the app locks before that, for example because you minimise it, start again: you get a new secret.
+2. Name the sync, for example "Personal" or "Work". The name is kept in the sync file, where anyone who has the file can read it, so give nothing private away. Every device that joins shows the same name, and your password manager files this sync's password and secret under it. Two syncs on one device cannot have the same name (capitals do not count).
+3. Choose a sync password. A long passphrase that you use nowhere else is best. One rated below "Fair" is refused ([ADR-0024](adr/0024-password-strength-meter.md), proposed); aim for "Strong", because whoever gets the file and the secret can keep guessing.
+4. The app shows the sync secret. Save your **recovery sheet** (see below), tick that you have, and press **Turn on sync**. Only now is the file written. If the app locks before that, for example because you minimise it, start again: you get a new secret.
 
 ### Add another device
 You need three things: **the file**, **the sync secret** and **the sync password**.
 1. On the new device press **Turn on sync…**, then **Join an existing sync file…**, and pick the sync file.
-2. Type the sync secret from your recovery sheet, or as a device that has already joined shows it (**Show sync secret…**, which asks for its device password first). Scanning its QR code is not built yet.
-3. Type the sync password.
-4. Check the preview of what will be combined, and press **Join**. The app then syncs once.
+2. The app reads the name from the file and shows it. If another sync on this device has that name, joining is refused: rename that one first (or turn it off, if it is an old copy of this sync).
+3. Give the sync secret: type it from your recovery sheet, or **scan its QR code** with the camera from a device that has already joined (**Show sync secret…**, which asks for its device password first; **Copy secret** copies it, and the clipboard is emptied after 30 seconds). The QR code holds only the secret, never the password.
+4. Type the sync password.
+5. Check the preview of what will be combined, and press **Join**. The app then syncs once.
 
 The new device keeps its own password and fingerprint unlock. Accounts that are identical on both sides are not doubled.
+
+### Renaming a sync
+**More actions, Rename…** writes the new name into the sync file. Every other device takes it over the next time it syncs and says so ("Another device renamed the sync…"). If the new name is taken on one of those devices, that device keeps its own name for it and says so until one of the two is renamed. No password is needed. Entries your password manager already made under the old name stay as they are; new ones use the new name. A file made before names existed has no name until a device with this version syncs it: it is then given the name that device uses.
 
 ### Syncing
 ### Automatic sync
@@ -124,8 +129,8 @@ The app names each secret, so a password manager can keep them apart ([ADR-0021]
 | Secret | Name (the "user name" of the entry) |
 |---|---|
 | Device password | `mfa-provider device password (…)`, ending in the kind of device and a short code: one per device |
-| Sync password | `mfa-provider sync password` |
-| Sync secret | `mfa-provider sync secret` |
+| Sync password | `mfa-provider sync password (<name of the sync>)` |
+| Sync secret | `mfa-provider sync secret (<name of the sync>)` |
 | Password of an imported ZIP file | `mfa-provider ZIP file password` |
 
 - **Phone:** whether your password manager offers to save or fill these has not been tried yet.

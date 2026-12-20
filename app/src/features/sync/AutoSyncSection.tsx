@@ -43,6 +43,8 @@ export function AutoSyncSection({
   const warnings = warningsOf({
     older_than_seen: auto.older_than_seen,
     old_password_returned: auto.old_password_returned,
+    renamed: auto.renamed,
+    name_clash: auto.name_clash,
   });
 
   return (

@@ -1,5 +1,5 @@
 //! The sync file: header, master key locked by password and sync secret, encrypted body
-//! (ADR-0018, docs/specs/sync-format-v1.md).
+//! (ADR-0018, ADR-0048, docs/specs/sync-format-v1.md).
 
 use std::fmt;
 
@@ -17,7 +17,10 @@ use super::rng::{random_array, Rng};
 use super::sync_secret::SyncSecret;
 
 const MAGIC: &[u8; 8] = b"MFASYNC\0";
-const VERSION: u16 = 1;
+/// No name in the header.
+const VERSION_1: u16 = 1;
+/// The password slot is followed by the sync's name.
+const VERSION_2: u16 = 2;
 const KDF_ARGON2ID_HKDF: u8 = 1;
 const AEAD_XCHACHA20_POLY1305: u8 = 1;
 const KEK_INFO: &[u8] = b"mfa-provider sync v1 kek";
@@ -28,9 +31,12 @@ const WRAPPED_KEY_LENGTH: usize = KEY_LENGTH + TAG_LENGTH;
 pub const SYNC_ID_LENGTH: usize = 16;
 
 const WRAP_AAD_END: usize = 77;
-/// Everything up to the body nonce: authenticated by the body.
-const HEADER_LENGTH: usize = 125;
-const BODY_START: usize = 153;
+/// The password slot: everything the sync password and secret lock.
+const SLOT_LENGTH: usize = 125;
+/// Names are at most this long in characters, and in bytes what a length byte can hold.
+pub const MAX_NAME_CHARS: usize = 64;
+const MAX_NAME_BYTES: usize = 255;
+const BODY_LENGTH_FIELD: usize = 4;
 /// Longer files are no sync files; storage need not even load them.
 pub const MAX_SYNC_FILE_LENGTH: usize = 64 * 1024 * 1024;
 
@@ -57,9 +63,23 @@ pub enum SyncFileError {
     Vault(#[from] VaultError),
 }
 
-/// The part of a sync file that only a password change or a new master key rewrites.
+/// Whether `name` is one a sync can have: trimmed, 1 to 64 characters, no control characters.
+#[must_use]
+pub fn is_valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.trim() == name
+        && name.chars().count() <= MAX_NAME_CHARS
+        && name.len() <= MAX_NAME_BYTES
+        && !name.chars().any(char::is_control)
+}
+
+/// The part of a sync file that only a password change, a rename or a new master key rewrites:
+/// the password slot, and the name (version 2).
 #[derive(Clone, PartialEq, Eq)]
-pub struct SyncHeader([u8; HEADER_LENGTH]);
+pub struct SyncHeader {
+    slot: [u8; SLOT_LENGTH],
+    name: Option<String>,
+}
 
 impl fmt::Debug for SyncHeader {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -68,23 +88,29 @@ impl fmt::Debug for SyncHeader {
 }
 
 impl SyncHeader {
-    /// Locks `master_key` so that only `password` and `secret` together open it.
+    /// Locks `master_key` so that only `password` and `secret` together open it, and names the
+    /// sync.
     ///
     /// # Errors
-    /// If key derivation or encryption fails.
+    /// [`SyncFileError::InvalidHeader`] for a name no sync can have; if key derivation or
+    /// encryption fails.
     pub fn lock(
         password: &str,
         secret: &SyncSecret,
         sync_id: SyncId,
+        name: &str,
         master_key: &MasterKey,
         params: KdfParams,
         rng: &mut dyn Rng,
     ) -> Result<Self, SyncFileError> {
+        if !is_valid_name(name) {
+            return Err(SyncFileError::InvalidHeader);
+        }
         let salt = random_array::<SALT_LENGTH>(rng);
         let wrap_nonce = random_array::<NONCE_LENGTH>(rng);
-        let mut header = [0_u8; HEADER_LENGTH];
+        let mut header = [0_u8; SLOT_LENGTH];
         header[..8].copy_from_slice(MAGIC);
-        header[8..10].copy_from_slice(&VERSION.to_be_bytes());
+        header[8..10].copy_from_slice(&VERSION_2.to_be_bytes());
         header[10] = KDF_ARGON2ID_HKDF;
         header[11] = AEAD_XCHACHA20_POLY1305;
         header[12..28].copy_from_slice(&sync_id);
@@ -94,19 +120,58 @@ impl SyncHeader {
         header[37..53].copy_from_slice(&salt);
         header[53..WRAP_AAD_END].copy_from_slice(&wrap_nonce);
         let kek = unlock_key(password, secret, &sync_id, &salt, params)?;
-        let wrapped = encrypt(&kek, &wrap_nonce, &header[..WRAP_AAD_END], &**master_key)?;
+        let wrapped = encrypt(&kek, &wrap_nonce, &wrap_aad(&header), &**master_key)?;
         header[WRAP_AAD_END..].copy_from_slice(&wrapped[..WRAPPED_KEY_LENGTH]);
-        Ok(Self(header))
+        Ok(Self {
+            slot: header,
+            name: Some(name.to_owned()),
+        })
     }
 
     #[must_use]
     pub fn sync_id(&self) -> SyncId {
-        array_at(&self.0, 12)
+        array_at(&self.slot, 12)
     }
 
+    /// What the sync is called; `None` in a version 1 file.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    /// The same password slot under another name, in the current version. The slot is not
+    /// touched, so no password is needed and the lock stays the same.
+    ///
+    /// # Errors
+    /// [`SyncFileError::InvalidHeader`] for a name no sync can have.
+    pub fn named(&self, name: &str) -> Result<Self, SyncFileError> {
+        if !is_valid_name(name) {
+            return Err(SyncFileError::InvalidHeader);
+        }
+        let mut slot = self.slot;
+        slot[8..10].copy_from_slice(&VERSION_2.to_be_bytes());
+        Ok(Self {
+            slot,
+            name: Some(name.to_owned()),
+        })
+    }
+
+    /// Tells password locks apart. The name and the version are not part of it, so renaming
+    /// or upgrading a file does not look like a new password.
     #[must_use]
     pub fn lock_id(&self) -> LockId {
-        Sha256::digest(self.0).into()
+        Sha256::digest(version_1_form(&self.slot)).into()
+    }
+
+    /// Everything before the body nonce, as written and as authenticated by the body.
+    fn written(&self) -> Vec<u8> {
+        let mut bytes = self.slot.to_vec();
+        if let Some(name) = &self.name {
+            let length = u8::try_from(name.len()).expect("a valid name fits a length byte");
+            bytes.push(length);
+            bytes.extend_from_slice(name.as_bytes());
+        }
+        bytes
     }
 
     /// A complete sync file with this header.
@@ -122,10 +187,12 @@ impl SyncHeader {
     ) -> Result<Vec<u8>, SyncFileError> {
         let padded = payload::pad(&payload::encode_shared(data, revision)?);
         let nonce = random_array::<NONCE_LENGTH>(rng);
-        let body = encrypt(master_key, &nonce, &self.0, &padded)?;
+        let written = self.written();
+        let body = encrypt(master_key, &nonce, &written, &padded)?;
         let length = u32::try_from(body.len()).map_err(|_| SyncFileError::InvalidHeader)?;
-        let mut file = Vec::with_capacity(BODY_START + body.len());
-        file.extend_from_slice(&self.0);
+        let mut file =
+            Vec::with_capacity(written.len() + NONCE_LENGTH + BODY_LENGTH_FIELD + body.len());
+        file.extend_from_slice(&written);
         file.extend_from_slice(&nonce);
         file.extend_from_slice(&length.to_be_bytes());
         file.extend_from_slice(&body);
@@ -177,19 +244,19 @@ pub fn open_with_password(
     file: &[u8],
 ) -> Result<(MasterKey, OpenedSyncFile), SyncFileError> {
     let parsed = parse(file)?;
-    let header = &parsed.header.0;
+    let slot = &parsed.header.slot;
     let kek = unlock_key(
         password,
         secret,
         &parsed.header.sync_id(),
-        &array_at(header, 37),
+        &array_at(slot, 37),
         parsed.params,
     )?;
     let unwrapped = decrypt(
         &kek,
-        &array_at(header, 53),
-        &header[..WRAP_AAD_END],
-        &header[WRAP_AAD_END..],
+        &array_at(slot, 53),
+        &wrap_aad(slot),
+        &slot[WRAP_AAD_END..],
     )
     .ok_or(SyncFileError::UnwrapFailed)?;
     let master_key = Zeroizing::new(
@@ -213,7 +280,7 @@ fn open_body(parsed: Parsed<'_>, master_key: &MasterKey) -> Result<OpenedSyncFil
     let padded = decrypt(
         master_key,
         &parsed.body_nonce,
-        &parsed.header.0,
+        &parsed.header.written(),
         parsed.body,
     )
     .ok_or(SyncFileError::Damaged)?;
@@ -232,32 +299,78 @@ fn parse(file: &[u8]) -> Result<Parsed<'_>, SyncFileError> {
     if !file.starts_with(MAGIC) {
         return Err(SyncFileError::NotASyncFile);
     }
-    if file.len() > MAX_SYNC_FILE_LENGTH || file.len() < BODY_START {
+    if file.len() > MAX_SYNC_FILE_LENGTH || file.len() <= SLOT_LENGTH {
         return Err(SyncFileError::InvalidHeader);
     }
-    if u16::from_be_bytes(array_at(file, 8)) != VERSION
+    let version = u16::from_be_bytes(array_at(file, 8));
+    if !(version == VERSION_1 || version == VERSION_2)
         || file[10] != KDF_ARGON2ID_HKDF
         || file[11] != AEAD_XCHACHA20_POLY1305
     {
         return Err(SyncFileError::Unsupported);
+    }
+    let (name, header_length) = read_name(file, version)?;
+    let body_start = header_length + NONCE_LENGTH + BODY_LENGTH_FIELD;
+    if file.len() < body_start {
+        return Err(SyncFileError::InvalidHeader);
     }
     let params = KdfParams::new(
         u32::from_be_bytes(array_at(file, 28)),
         u32::from_be_bytes(array_at(file, 32)),
         file[36],
     )?;
-    let length = usize::try_from(u32::from_be_bytes(array_at(file, 149)))
-        .map_err(|_| SyncFileError::InvalidHeader)?;
-    if length < TAG_LENGTH || length > file.len() - BODY_START {
+    let length = usize::try_from(u32::from_be_bytes(array_at(
+        file,
+        header_length + NONCE_LENGTH,
+    )))
+    .map_err(|_| SyncFileError::InvalidHeader)?;
+    if length < TAG_LENGTH || length > file.len() - body_start {
         return Err(SyncFileError::InvalidHeader);
     }
     Ok(Parsed {
-        header: SyncHeader(array_at(file, 0)),
+        header: SyncHeader {
+            slot: array_at(file, 0),
+            name,
+        },
         params,
-        body_nonce: array_at(file, HEADER_LENGTH),
+        body_nonce: array_at(file, header_length),
         // Some storage leaves the old tail behind a shorter rewrite (ADR-0040).
-        body: &file[BODY_START..BODY_START + length],
+        body: &file[body_start..body_start + length],
     })
+}
+
+/// The name of a version 2 file and where its header ends.
+fn read_name(file: &[u8], version: u16) -> Result<(Option<String>, usize), SyncFileError> {
+    if version == VERSION_1 {
+        return Ok((None, SLOT_LENGTH));
+    }
+    let end = SLOT_LENGTH + 1 + usize::from(file[SLOT_LENGTH]);
+    let name = file
+        .get(SLOT_LENGTH + 1..end)
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .filter(|name| is_valid_name(name))
+        .ok_or(SyncFileError::InvalidHeader)?;
+    Ok((Some(name.to_owned()), end))
+}
+
+/// What the sync is called, read without any key. `None` for a version 1 file.
+///
+/// # Errors
+/// As [`file_fingerprint`].
+pub fn file_name(file: &[u8]) -> Result<Option<String>, SyncFileError> {
+    Ok(parse(file)?.header.name)
+}
+
+/// The slot as a version 1 file wrote it: the form the wrapped key and the lock id are bound to,
+/// so that upgrading a file to version 2 does not need the sync password.
+fn version_1_form(slot: &[u8; SLOT_LENGTH]) -> [u8; SLOT_LENGTH] {
+    let mut form = *slot;
+    form[8..10].copy_from_slice(&VERSION_1.to_be_bytes());
+    form
+}
+
+fn wrap_aad(slot: &[u8; SLOT_LENGTH]) -> [u8; WRAP_AAD_END] {
+    array_at(&version_1_form(slot), 0)
 }
 
 /// A short text that tells sync files with different locks apart, for two people or two
@@ -325,6 +438,7 @@ mod tests {
             PASSWORD,
             &secret(),
             SYNC_ID,
+            "Work",
             &master_key(),
             KdfParams::MINIMUM,
             &mut CountingRng(0),
@@ -386,6 +500,7 @@ mod tests {
             "another long sync passphrase",
             &secret(),
             SYNC_ID,
+            "Work",
             &master_key(),
             KdfParams::MINIMUM,
             &mut CountingRng(0),
@@ -456,7 +571,7 @@ mod tests {
     #[test]
     fn a_change_anywhere_in_the_header_or_body_is_noticed_by_a_joined_device() {
         let file = file();
-        // Cost settings, salt, nonce, wrapped key, body nonce and body.
+        // Cost settings, salt, nonce, wrapped key, name, body nonce, length and body.
         for index in [
             31,
             35,
@@ -467,8 +582,12 @@ mod tests {
             77,
             124,
             125,
-            148,
+            126,
+            129,
+            130,
             153,
+            154,
+            158,
             file.len() - 1,
         ] {
             assert!(with_key(&flipped(&file, index)).is_err(), "byte {index}");
@@ -481,13 +600,14 @@ mod tests {
             "someone else's passphrase",
             &secret(),
             SYNC_ID,
+            "Work",
             &master_key(),
             KdfParams::MINIMUM,
             &mut CountingRng(200),
         )
         .unwrap();
         let mut swapped = file();
-        swapped[..HEADER_LENGTH].copy_from_slice(&other.0);
+        swapped[..SLOT_LENGTH].copy_from_slice(&other.slot);
         assert_eq!(with_key(&swapped).unwrap_err(), SyncFileError::Damaged);
     }
 
@@ -514,7 +634,7 @@ mod tests {
             with_key(&flipped(&file, 9)).unwrap_err(),
             SyncFileError::Unsupported
         );
-        for length in [8, BODY_START - 1, BODY_START, file.len() - 1] {
+        for length in [8, 100, 128, 157, 158, file.len() - 1] {
             assert_eq!(
                 with_key(&file[..length]).unwrap_err(),
                 SyncFileError::InvalidHeader,
@@ -541,11 +661,79 @@ mod tests {
     #[test]
     fn the_file_has_the_documented_layout() {
         let file = file();
-        assert_eq!(&file[..12], b"MFASYNC\x00\x00\x01\x01\x01");
+        assert_eq!(&file[..12], b"MFASYNC\x00\x00\x02\x01\x01");
         assert_eq!(&file[12..28], &SYNC_ID);
-        let length = u32::from_be_bytes(file[149..153].try_into().unwrap()) as usize;
-        assert_eq!(file.len(), BODY_START + length);
+        assert_eq!((file[125], &file[126..130]), (4, b"Work".as_slice()));
+        let length = u32::from_be_bytes(file[154..158].try_into().unwrap()) as usize;
+        assert_eq!(file.len(), 158 + length);
         assert_eq!(length % 1024, TAG_LENGTH);
+    }
+
+    fn version_1_file() -> Vec<u8> {
+        let mut old = header();
+        old.slot[8..10].copy_from_slice(&VERSION_1.to_be_bytes());
+        old.name = None;
+        old.seal(&master_key(), 3, &sample_vault(), &mut CountingRng(100))
+            .unwrap()
+    }
+
+    #[test]
+    fn the_name_can_be_read_without_any_key() {
+        assert_eq!(file_name(&file()).unwrap().as_deref(), Some("Work"));
+        assert_eq!(file_name(&version_1_file()).unwrap(), None);
+    }
+
+    #[test]
+    fn a_version_1_file_is_still_read_with_a_key_or_a_password() {
+        let old = version_1_file();
+        assert_eq!(with_key(&old).unwrap().data, sample_vault());
+        let (key, opened) = open_with_password(PASSWORD, &secret(), &old).unwrap();
+        assert_eq!((key, opened.header.name()), (master_key(), None));
+    }
+
+    #[test]
+    fn naming_a_version_1_file_needs_no_password_and_keeps_it_openable() {
+        let old = open_with_master_key(&SYNC_ID, &master_key(), &version_1_file())
+            .unwrap()
+            .header;
+        let named = old.named("Home").unwrap();
+        assert_eq!(named.lock_id(), old.lock_id());
+        let upgraded = named
+            .seal(&master_key(), 4, &sample_vault(), &mut CountingRng(7))
+            .unwrap();
+        assert_eq!(file_name(&upgraded).unwrap().as_deref(), Some("Home"));
+        assert_eq!(
+            file_fingerprint(&upgraded).unwrap(),
+            file_fingerprint(&version_1_file()).unwrap()
+        );
+        assert!(open_with_password(PASSWORD, &secret(), &upgraded).is_ok());
+    }
+
+    #[test]
+    fn renaming_changes_the_name_but_not_the_lock() {
+        let renamed = header().named("Home").unwrap();
+        assert_eq!(renamed.name(), Some("Home"));
+        assert_eq!(renamed.lock_id(), header().lock_id());
+        let sealed = renamed
+            .seal(&master_key(), 4, &sample_vault(), &mut CountingRng(7))
+            .unwrap();
+        assert_eq!(with_key(&sealed).unwrap().header.name(), Some("Home"));
+        assert_eq!(
+            file_fingerprint(&sealed).unwrap(),
+            file_fingerprint(&file()).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_name_no_sync_can_have_is_refused_everywhere() {
+        let too_long = "x".repeat(MAX_NAME_CHARS + 1);
+        for bad in ["", " padded", "line\nbreak", too_long.as_str()] {
+            assert!(!is_valid_name(bad), "{bad:?}");
+            assert_eq!(header().named(bad), Err(SyncFileError::InvalidHeader));
+        }
+        let mut forged = file();
+        forged[126] = b'\n';
+        assert_eq!(with_key(&forged).unwrap_err(), SyncFileError::InvalidHeader);
     }
 
     /// Pins the bytes: any change to this value is a change of format.
@@ -553,7 +741,7 @@ mod tests {
     fn golden_vector() {
         assert_eq!(
             hex(&Sha256::digest(file())),
-            "2f7e26b1a61ec2b142ad5856d1f8facbc3c934486fd6997685387ead5005636a"
+            "7d141a651d20cbc927ee1e0135fcca4935954d175435ee927a5d3fdd29749a0f"
         );
     }
 }

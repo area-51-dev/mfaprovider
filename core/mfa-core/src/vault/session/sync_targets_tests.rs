@@ -4,6 +4,7 @@ use super::*;
 use crate::vault::entries::EntryError;
 use crate::vault::folders::NewFolder;
 use crate::vault::model::Placement;
+use crate::vault::sync_file::file_name;
 
 const WORK: &str = "work/vault.mfasync";
 
@@ -32,7 +33,7 @@ fn setup() -> Setup {
     let mut device = device(1, &clock);
     let (private_file, _) = device.turn_on(HERE);
     let private = device.session.only();
-    let (work_file, work_secret) = device.turn_on_more(WORK);
+    let (work_file, work_secret) = device.turn_on_more("Work", WORK);
     let work = device.session.data().unwrap().syncs[1].sync_id;
     Setup {
         device,
@@ -47,10 +48,10 @@ fn setup() -> Setup {
 
 impl Device {
     /// A new target besides the ones there are.
-    fn turn_on_more(&mut self, location: &str) -> (Vec<u8>, SyncSecret) {
+    fn turn_on_more(&mut self, name: &str, location: &str) -> (Vec<u8>, SyncSecret) {
         let pending = self
             .session
-            .prepare_new_sync(SYNC_PASSWORD, at(location), kdf())
+            .prepare_new_sync(name, SYNC_PASSWORD, at(location), kdf())
             .unwrap();
         let (file, secret) = (pending.file().to_vec(), pending.sync_secret().clone());
         self.session.commit_new_sync(pending).unwrap();
@@ -456,25 +457,106 @@ fn the_default_can_change_without_moving_anything() {
     );
 }
 
-#[test]
-fn a_target_can_be_renamed_with_a_sensible_name() {
-    let mut s = setup();
-    s.device.session.rename_sync(s.work, "  Employer ").unwrap();
-    let names: Vec<String> = s
-        .device
+fn target_names(device: &mut Device) -> Vec<String> {
+    device
         .session
         .sync_statuses()
         .unwrap()
         .into_iter()
         .map(|status| status.name)
-        .collect();
-    assert_eq!(names, [DEFAULT_SYNC_NAME, "Employer"]);
-    for bad in ["", "   ", "a\nb", &"x".repeat(65)] {
+        .collect()
+}
+
+#[test]
+fn a_target_can_be_renamed_with_a_sensible_name() {
+    let mut s = setup();
+    let step = s
+        .device
+        .session
+        .rename_sync(s.work, &s.work_file, "  Employer ")
+        .unwrap();
+    let upload = step.upload.expect("a rename is written to the file");
+    assert_eq!(
+        file_name(&upload.file).unwrap().as_deref(),
+        Some("Employer")
+    );
+    s.device.write(&mut s.work_file, Some(upload));
+    assert_eq!(target_names(&mut s.device), [DEFAULT_SYNC_NAME, "Employer"]);
+    for bad in [
+        "",
+        "   ",
+        "a
+b",
+        &"x".repeat(65),
+    ] {
         assert_eq!(
-            s.device.session.rename_sync(s.work, bad),
-            Err(SyncError::BadName)
+            s.device
+                .session
+                .rename_sync(s.work, &s.work_file, bad)
+                .err(),
+            Some(SyncError::BadName)
         );
     }
+}
+
+#[test]
+fn two_targets_on_one_device_never_share_a_name() {
+    let mut s = setup();
+    assert_eq!(
+        s.device
+            .session
+            .rename_sync(s.work, &s.work_file, "SYNC")
+            .err(),
+        Some(SyncError::NameTaken),
+        "case does not tell names apart"
+    );
+    let taken = s.device.session.prepare_new_sync(
+        " work ",
+        SYNC_PASSWORD,
+        at("third/vault.mfasync"),
+        kdf(),
+    );
+    assert_eq!(taken.err(), Some(SyncError::NameTaken));
+    let bad =
+        s.device
+            .session
+            .prepare_new_sync("", SYNC_PASSWORD, at("third/vault.mfasync"), kdf());
+    assert_eq!(bad.err(), Some(SyncError::BadName));
+    assert_eq!(target_names(&mut s.device), [DEFAULT_SYNC_NAME, "Work"]);
+}
+
+#[test]
+fn a_sync_whose_name_is_taken_here_cannot_be_joined_until_one_is_renamed() {
+    let s = setup();
+    let mut other = device(3, &s.clock);
+    other.turn_on_more("work", "elsewhere/vault.mfasync");
+    let joined =
+        other
+            .session
+            .prepare_join(&s.work_file, s.work_secret.clone(), SYNC_PASSWORD, at(WORK));
+    assert_eq!(joined.err(), Some(SyncError::NameTaken));
+}
+
+#[test]
+fn a_rename_whose_name_is_taken_here_is_reported_and_not_taken_over() {
+    let mut s = setup();
+    let mut colleague = device(2, &s.clock);
+    colleague.join_with(&mut s.work_file, &s.work_secret, WORK);
+    colleague.turn_on_more("Home", "home/vault.mfasync");
+    let step = s
+        .device
+        .session
+        .rename_sync(s.work, &s.work_file, "Home")
+        .unwrap();
+    s.device.write(&mut s.work_file, step.upload);
+
+    let work = colleague.session.data().unwrap().syncs[0].sync_id;
+    let told = colleague.sync_target(work, &mut s.work_file);
+    assert_eq!(
+        (told.renamed, told.name_clash.as_deref()),
+        (None, Some("Home"))
+    );
+    assert_eq!(target_names(&mut colleague), ["Work", "Home"]);
 }
 
 #[test]
@@ -516,19 +598,4 @@ impl Device {
             .map(|e| e.account.clone())
             .collect()
     }
-}
-
-#[test]
-fn a_new_target_never_shares_a_name_with_another() {
-    let mut s = setup();
-    s.device.turn_on_more("third/vault.mfasync");
-    let names: Vec<String> = s
-        .device
-        .session
-        .sync_statuses()
-        .unwrap()
-        .into_iter()
-        .map(|status| status.name)
-        .collect();
-    assert_eq!(names, ["Sync", "Sync 2", "Sync 3"]);
 }
