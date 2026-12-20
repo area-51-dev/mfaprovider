@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { useApi } from "@/ipc/api-context";
 import type { DraftView } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
@@ -8,6 +9,8 @@ import { fileToBase64 } from "./file-to-base64";
 import { Notice } from "@/components/notice";
 
 export const SCAN_INTERVAL_MS = 400;
+/** How long the camera may take before the screen says so; the request itself is not given up. */
+export const CAMERA_SLOW_MS = 20_000;
 const MAX_FRAME_SIDE = 960;
 const NO_CODE_IN_FRAME = "no QR code was found in the image";
 
@@ -71,6 +74,8 @@ export function CameraStep({
   const [problem, setProblem] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     found.current = onDrafts;
@@ -112,11 +117,25 @@ export function CameraStep({
       }
     }
 
+    /** The first request makes the system ask in front of the app, which must not lock it. */
+    async function allowLeavingForThePermissionQuestion() {
+      try {
+        const asked = await navigator.permissions?.query({ name: "camera" as PermissionName });
+        if (asked?.state === "granted") {
+          return;
+        }
+      } catch {
+        // not every WebView can say; asking for the excuse is then the safe thing
+      }
+      await api.expectSystemScreen().catch(() => undefined);
+    }
+
     async function start() {
       if (!navigator.mediaDevices?.getUserMedia) {
         setProblem("This device does not offer a camera to the app.");
         return;
       }
+      await allowLeavingForThePermissionQuestion();
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: "environment" } },
@@ -141,9 +160,14 @@ export function CameraStep({
       timer = window.setInterval(() => void readFrame(element), SCAN_INTERVAL_MS);
     }
 
-    void start();
-    return stop;
-  }, [api, grab]);
+    setSlow(false);
+    const slowTimer = window.setTimeout(() => setSlow(true), CAMERA_SLOW_MS);
+    void start().finally(() => window.clearTimeout(slowTimer));
+    return () => {
+      window.clearTimeout(slowTimer);
+      stop();
+    };
+  }, [api, grab, attempt]);
 
   return (
     <section aria-label="Camera" className="flex flex-col gap-4">
@@ -165,6 +189,17 @@ export function CameraStep({
             {ready ? "Hold the QR code in front of the camera." : "Starting the camera…"}
           </Notice>
           {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+          {slow && !ready && (
+            <>
+              <p className="text-sm text-muted-foreground">
+                The camera has not started yet. If the system is asking to allow it, answer that.
+                Otherwise try again.
+              </p>
+              <Button variant="outline" className="self-start" onClick={() => setAttempt(attempt + 1)}>
+                Try again
+              </Button>
+            </>
+          )}
         </>
       )}
     </section>

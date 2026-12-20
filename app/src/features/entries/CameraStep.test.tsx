@@ -5,7 +5,12 @@ import { ApiContext, type VaultApi } from "@/ipc/api-context";
 import { IpcCallError, type DraftView } from "@/ipc/client";
 import { fakeApi } from "@/test/fake-api";
 
-import { CameraStep, SCAN_INTERVAL_MS, describeCameraProblem } from "./CameraStep";
+import {
+  CAMERA_SLOW_MS,
+  CameraStep,
+  SCAN_INTERVAL_MS,
+  describeCameraProblem,
+} from "./CameraStep";
 
 const draft = { draft_id: 1, issuer: "Acme", account: "alice" } as unknown as DraftView;
 const frame = () => Promise.resolve(new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }));
@@ -50,6 +55,53 @@ afterEach(() => {
 });
 
 describe("CameraStep", () => {
+  it("tells the app that the system is about to ask, before asking for the camera", async () => {
+    const getUserMedia = allowCamera();
+    const order: string[] = [];
+    getUserMedia.mockImplementation(() => {
+      order.push("camera");
+      return Promise.resolve({ getTracks: () => [track] });
+    });
+    open({ expectSystemScreen: vi.fn(async () => void order.push("excuse")) });
+
+    await elapse(0);
+
+    expect(order).toEqual(["excuse", "camera"]);
+  });
+
+  it("does not ask for the excuse when the camera is already allowed", async () => {
+    allowCamera();
+    Object.defineProperty(navigator, "permissions", {
+      value: { query: vi.fn().mockResolvedValue({ state: "granted" }) },
+      configurable: true,
+    });
+    const { api } = open();
+
+    await elapse(0);
+
+    expect(api.expectSystemScreen).not.toHaveBeenCalled();
+    Reflect.deleteProperty(navigator, "permissions");
+  });
+
+  it("says so when the camera does not answer, and starts again on request", async () => {
+    const getUserMedia = allowCamera();
+    getUserMedia.mockReturnValueOnce(new Promise(() => undefined));
+    open();
+    await elapse(0);
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+
+    await elapse(CAMERA_SLOW_MS);
+    expect(screen.getByText(/has not started yet/)).toBeInTheDocument();
+    await act(async () => {
+      screen.getByRole("button", { name: "Try again" }).click();
+    });
+    await elapse(0);
+
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("status")).toHaveTextContent("Hold the QR code");
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
   it("asks for the rear camera and sends frames to the core until an account is found", async () => {
     const getUserMedia = allowCamera();
     const { api, onDrafts } = open();
