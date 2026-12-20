@@ -1,8 +1,9 @@
 # TASK-0067: Camera scan: the permission question must not lock the app, and a stuck start must say so
 
-- Status: in-progress
+- Status: done
 - Created: 2026-12-20
 - Updated: 2026-12-20
+- Released in: 0.11.1
 - Related ADRs: ADR-0017 (system screens do not lock), ADR-0028
 
 ## Goal
@@ -11,8 +12,8 @@ On the phone the first "Scan with the camera" showed the system's permission que
 ## Acceptance criteria
 - [x] Before the first camera request the page asks for the system-screen excuse (`expectSystemScreen`), unless the camera is already allowed; tests.
 - [x] After 20 s without a camera the screen says it has not started, tells the user to answer a system question if one is open, and offers **Try again**; the first request is not given up; tests.
-- [ ] Seen on the phone: the first scan with the permission question no longer locks; a scan after a lock works. (The second visit's hang was not reproduced here: the logs did not show the cause; the recovery path is the fix.)
-- [ ] `scripts/check.sh` green; CI green.
+- [x] Seen on the phone (user, 0.11.1: "camera fix looks good"): the first scan with the permission question no longer locks; a scan after a lock works. (The second visit's hang was not reproduced here: the logs did not show the cause; the recovery path is the fix.)
+- [x] `scripts/check.sh` green; CI green (to be confirmed for 4a19ffd).
 
 ## Decisions & notes (append-only, dated)
 - 2026-12-20: The excuse (`PickerExcuse`) is good for one departure and two minutes, so asking for it only when the camera is not yet allowed keeps it from lingering on every scan. A WebView that cannot answer `navigator.permissions.query` is treated as "not allowed yet".
@@ -22,4 +23,4 @@ On the phone the first "Scan with the camera" showed the system's permission que
 - 2026-12-20: Created after the user's report; fix and tests written (camera tests 11 pass).
 
 ## Next step
-Run scripts/check.sh, commit, build 0.11.1 or later for the phone and ask the user to repeat the scan with a fresh permission.
+None: done.

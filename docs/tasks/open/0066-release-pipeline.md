@@ -10,16 +10,16 @@
 Everything between "the code is good" and "a person can download it": a release workflow that builds Windows and Linux installers and a signed Android APK from a tag, a CHANGELOG, third-party licence notices shipped with the app, an SBOM, and a release checklist.
 
 ## Acceptance criteria
-- [ ] Release workflow (on a `v*` tag): Windows installer (NSIS/MSI), Linux (deb, rpm and AppImage, built on `ubuntu-22.04` so that they also install on older distributions), Android release APK signed with a keystore taken from repository secrets; artifacts attached to a draft GitHub release with checksums. Never runs on a pull request or a branch.
-- [ ] Fedora: an `.rpm` built and smoke-tested inside a Fedora container, attached to the release.
-- [ ] Android: signing config reads keystore path and passwords from environment, so no secret is in the repo; local unsigned builds still work.
+- [x] (written, not yet run) Release workflow (on a `v*` tag): Windows installer (NSIS/MSI), Linux (deb, rpm and AppImage, built on `ubuntu-22.04` so that they also install on older distributions), Android release APK signed with a keystore taken from repository secrets; artifacts attached to a draft GitHub release with checksums. Never runs on a pull request or a branch.
+- [x] (written, not yet run) Fedora: an `.rpm` built and smoke-tested inside a Fedora container, attached to the release.
+- [x] (written, not yet run) Android: signing config reads keystore path and passwords from environment, so no secret is in the repo; local unsigned builds still work.
 - [ ] Windows: unsigned installers are built; signing is left as a documented step until the user decides (cost). SmartScreen warning documented in the release notes.
 - [ ] F-21: a `THIRD-PARTY-NOTICES` file generated from the dependency trees (Rust and npm) is bundled with each installer and reachable from the About screen.
-- [ ] F-20: `CHANGELOG.md` (Keep a Changelog), built from the done tasks, with the first release section.
+- [x] F-20: `CHANGELOG.md` (Keep a Changelog), built from the done tasks, with the first release section.
 - [ ] SBOM (CycloneDX) for the Rust and npm trees, attached to the release.
 - [ ] F-18: the dev-only `pnpm audit` findings are upgraded or recorded as an exception in `docs/`.
 - [ ] ADR statuses settled before release (0010, 0023, 0024, 0028, 0033, 0035: accept, reject or defer each).
-- [ ] The release checklist (`docs/release.md`): version, changelog, checks, tag, verify downloads, how to publish.
+- [x] The release checklist (`docs/release.md`): version, changelog, checks, tag, verify downloads, how to publish.
 - [ ] A dry run: a tag on a branch fork or a `workflow_dispatch` run produces the artifacts; the Windows and Linux installers install and start; the signed APK installs on the phone.
 
 ## Decisions & notes (append-only, dated)
@@ -31,8 +31,11 @@ Everything between "the code is good" and "a person can download it": a release 
 
 - 2026-12-20 (user): Fedora builds are wanted. The RPM is built in a `fedora:latest` container in CI (so it links Fedora libraries), then installed with `dnf` in the same job and started under Xvfb as a smoke test. A COPR repository for `dnf install` and updates is a later step.
 
+- 2026-12-20: Workflow design: no third-party release action (only the pinned ones and the `gh` tool of the runners); only the last job has `contents: write`, and only on a tag; a manual run is a dry run that publishes nothing. The version job refuses a tag that does not match `tauri.conf.json` or a CHANGELOG section.
+
 ## Progress log (append-only, dated)
 - 2026-12-20: Task created.
+- 2026-12-20: Written: `.github/workflows/release.yml` (windows, linux on ubuntu-22.04, fedora container with dnf install and an Xvfb start, android, draft release), Android signing from the environment in `build.gradle.kts`, `CHANGELOG.md`, `docs/release.md` (key creation and secrets). Nothing of it has been run yet.
 
 ## Next step
-Ask the user for the decisions above; meanwhile the CHANGELOG and notices generation need none.
+1. The user makes the Android keystore and adds the four secrets (docs/release.md). 2. Run the workflow by hand (dry run) and fix what breaks: Windows MSI/NSIS names, the Fedora package and its start, the release APK. 3. Still to write: THIRD-PARTY-NOTICES (F-21; generated in the workflow and bundled, linked from About), SBOM, F-18 exception, ADR statuses (0010, 0023, 0024, 0028, 0033, 0035). 4. Then settle the version number with the user and tag.

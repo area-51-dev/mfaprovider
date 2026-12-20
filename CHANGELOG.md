@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this project are written here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The app is not yet at 1.0: until then a minor
+version marks a finished phase and a patch version a fix.
+
+## [0.11.1] - unreleased
+
+First public release.
+
+### What the app does
+- **Codes:** TOTP, HOTP and Steam Guard. Add an account by scanning a QR code (camera or image), from a link or by hand; import from other authenticator apps.
+- **Vault:** one encrypted file per device, opened with a device password, or with a fingerprint on Android. Accounts can be put in folders, which can be merged and sorted. Look-alike accounts are pointed out.
+- **Sync, without a server:** devices share an encrypted sync file that your own cloud app carries (OneDrive, Google Drive, Syncthing and others). Several sync targets, a history of what came in and went out, honest status of each sync, **Change sync password**, **Reconnect to file** after the file was deleted or renamed, and a non-secret file fingerprint to compare what two devices see.
+- **Windows and Android** (Linux packages: Debian/Ubuntu `.deb`, Fedora `.rpm`, AppImage).
+
+### Security
+- XChaCha20-Poly1305 with Argon2id (cost tuned to the device, bounded when reading a file); the vault key is wrapped by the Android Keystore for fingerprint unlock; secrets are wiped from memory where the platform allows.
+- A written threat model and a first security review: [docs/threat-model.md](docs/threat-model.md). Fixed from it: CI actions pinned and kept current, no network permission in the Android release, no cloud backup of the app's data, old vault copies removed when the password changes, tighter limits for untrusted files, Windows screen-capture protection in release builds.
+- The Windows installers are **not code-signed** yet: Windows SmartScreen will warn when you run them. Check the SHA-256 sums published with the release.
+
+### Known limits
+- Sync has had little real-world testing. See [docs/sync.md](docs/sync.md) for what is covered and what is not.
+- The clipboard is cleared by a timer in the app only (see the threat model).
