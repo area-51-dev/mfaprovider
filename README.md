@@ -2,7 +2,7 @@
 
 Open-source, free-to-use authenticator (TOTP / HOTP / Steam Guard) for Windows, Linux and Android, with a Rust core and a Tauri 2 + React UI. Licensed AGPL-3.0-or-later.
 
-Status: in development (version 0.6), not yet released or security-reviewed. Sync works between a Windows PC and an Android phone through files in a cloud folder, but has had little real-world testing. Architecture and decisions: [docs/adr/](docs/adr/README.md). Current work: [docs/tasks/open/](docs/tasks/open/).
+Status: in development, not yet released. A first security review is written up in [docs/threat-model.md](docs/threat-model.md). Sync works between a Windows PC and an Android phone through files in a cloud folder, but has had little real-world testing. Architecture and decisions: [docs/adr/](docs/adr/README.md). Current work: [docs/tasks/open/](docs/tasks/open/).
 
 ## What it does
 - Codes: TOTP, HOTP and Steam Guard; add by QR code (camera or image), link or by hand; import from other apps.

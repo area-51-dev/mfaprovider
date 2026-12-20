@@ -586,6 +586,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         self.storage.write(&rekeyed)?;
         unlocked.vault = vault;
         unlocked.dirty = false;
+        self.storage.discard_copies()?;
         Ok(())
     }
 
@@ -698,14 +699,28 @@ mod tests {
     }
 
     #[test]
-    fn changing_the_password_of_a_version_1_vault_keeps_the_old_file_too() {
+    fn changing_the_password_removes_the_old_file_that_still_opens_with_the_old_password() {
         let (mut session, storage) = over_a_v1_file();
+        session.edit(|data| data.updated_at += 1).unwrap();
+        assert_eq!(storage.copies().len(), 1);
 
         session
             .change_password(V1_PASSWORD, "a much longer new password 123", kdf())
             .unwrap();
 
-        assert_eq!(storage.copies(), vec![("v1".to_owned(), V1_FILE.to_vec())]);
+        assert_eq!(storage.copies(), vec![]);
+    }
+
+    #[test]
+    fn a_password_change_that_cannot_write_keeps_the_old_file_and_the_old_copy() {
+        let (mut session, storage) = over_a_v1_file();
+        storage.set_failing(true);
+
+        let result = session.change_password(V1_PASSWORD, "a much longer new password 123", kdf());
+
+        assert!(result.is_err());
+        storage.set_failing(false);
+        assert_eq!(storage.bytes(), Some(V1_FILE.to_vec()));
     }
 
     #[test]

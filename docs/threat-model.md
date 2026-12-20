@@ -12,7 +12,7 @@ Status: first review, 2026-12-20 (TASK-0013). Read-only code review of the tree 
 | Sync master key, sync secret (128 bit), sync password | Master key and secret inside the encrypted vault; sync file header holds the master key locked by password and secret | Secret is never in the sync file (`core/mfa-core/src/vault/sync_secret.rs`). |
 | Generated codes | Shown in the UI, copied to the clipboard on request | Short-lived, but a stolen code is a login. |
 | Account names, issuers, notes, history | Inside the encrypted body | Metadata about where the user has accounts. |
-| Vault file `vault.mfa` and old-format copies `vault.mfa.v<n>.bak` | App data directory | Ciphertext, but see F-03 on the copies. |
+| Vault file `vault.mfa` and old-format copies `vault.mfa.v<n>.bak` | App data directory | Ciphertext. The copies are removed when the device password is changed (ADR-0045). |
 | The app itself (installers, updates) | GitHub, package registries | Supply-chain target. |
 
 ## Attackers

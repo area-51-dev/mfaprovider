@@ -45,3 +45,4 @@
 | [0042](0042-device-counts-in-the-sync-file.md) | Device counts in the sync file: joined and current masks inside the body | rejected |
 | [0043](0043-activity-history.md) | Activity history kept inside the encrypted vault, per device | accepted |
 | [0044](0044-notice-tones.md) | One Notice component with four tones (info, success, warning, error), icon and colour each | accepted |
+| [0045](0045-password-change-removes-old-copies.md) | Changing the device password removes the old-format copies | accepted |

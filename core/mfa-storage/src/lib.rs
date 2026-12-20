@@ -19,6 +19,19 @@ impl FileStorage {
         Self { path: path.into() }
     }
 
+    /// The folder and the start of the names of the copies of this vault.
+    fn copy_pattern(&self) -> Result<(PathBuf, String), StorageError> {
+        let name = self
+            .path
+            .file_name()
+            .ok_or_else(|| StorageError::new("the vault path has no file name"))?;
+        let directory = self
+            .path
+            .parent()
+            .map_or_else(PathBuf::new, Path::to_path_buf);
+        Ok((directory, format!("{}.", name.to_string_lossy())))
+    }
+
     fn temp_path(&self) -> Result<PathBuf, StorageError> {
         let mut name = self
             .path
@@ -69,6 +82,26 @@ impl Storage for FileStorage {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(error) => Err(failure(&error)),
         }
+    }
+
+    fn discard_copies(&mut self) -> Result<(), StorageError> {
+        let (directory, prefix) = self.copy_pattern()?;
+        let entries = match fs::read_dir(&directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(failure(&error)),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|error| failure(&error))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_copy = Path::new(&name)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("bak"));
+            if name.starts_with(&prefix) && is_copy {
+                fs::remove_file(entry.path()).map_err(|error| failure(&error))?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -139,6 +172,34 @@ mod tests {
             b"old format"
         );
         assert_eq!(storage.read().unwrap(), Some(b"new format".to_vec()));
+    }
+
+    #[test]
+    fn discarding_removes_every_copy_and_nothing_else() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut storage = storage_in(directory.path());
+        storage.write(b"vault").unwrap();
+        storage.keep_copy("v1").unwrap();
+        storage.keep_copy("v2").unwrap();
+        fs::write(directory.path().join("notes.v1.bak"), b"not ours").unwrap();
+        fs::write(directory.path().join("vault.mfa.keep"), b"not a copy").unwrap();
+
+        storage.discard_copies().unwrap();
+
+        assert_eq!(
+            file_names(directory.path()),
+            ["notes.v1.bak", "vault.mfa", "vault.mfa.keep"]
+        );
+        assert_eq!(storage.read().unwrap(), Some(b"vault".to_vec()));
+    }
+
+    #[test]
+    fn discarding_when_there_are_no_copies_is_not_an_error() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut storage = storage_in(directory.path());
+        storage.write(b"vault").unwrap();
+        storage.discard_copies().unwrap();
+        assert_eq!(file_names(directory.path()), ["vault.mfa"]);
     }
 
     #[test]

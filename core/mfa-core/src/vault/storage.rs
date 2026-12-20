@@ -34,6 +34,14 @@ pub trait Storage {
     /// # Errors
     /// If the copy could not be made; the vault then does not save.
     fn keep_copy(&mut self, label: &str) -> Result<(), StorageError>;
+
+    /// Removes every copy [`Storage::keep_copy`] made. A copy still opens with the password
+    /// and key of its day, so changing the password has to remove them (ADR-0045). No copies is
+    /// not an error.
+    ///
+    /// # Errors
+    /// If a copy could not be removed.
+    fn discard_copies(&mut self) -> Result<(), StorageError>;
 }
 
 #[derive(Default)]
@@ -99,6 +107,15 @@ impl Storage for MemoryStorage {
                 state.copies.push((label.to_owned(), bytes));
             }
         }
+        Ok(())
+    }
+
+    fn discard_copies(&mut self) -> Result<(), StorageError> {
+        let mut state = self.state();
+        if state.failing {
+            return Err(StorageError::new("simulated write failure"));
+        }
+        state.copies.clear();
         Ok(())
     }
 }
