@@ -11,11 +11,25 @@ import { useApi } from "@/ipc/api-context";
 import { IpcCallError, type BiometricStatus } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
 
+/** How long the fingerprint may take to answer before the screen stops waiting for it. */
+const FINGERPRINT_LIMIT_MS = 45_000;
+const FINGERPRINT_SILENT = "The fingerprint did not answer. Type your password.";
+
+class FingerprintSilent extends Error {}
+
+function answersWithin<T>(work: Promise<T>, limitMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new FingerprintSilent()), limitMs);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 export function UnlockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   const api = useApi();
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   const [biometrics, setBiometrics] = useState<BiometricStatus | null>(null);
 
@@ -25,19 +39,23 @@ export function UnlockScreen({ onUnlocked }: { onUnlocked: () => void }) {
 
   const unlockWithBiometrics = useCallback(
     async (offered: boolean) => {
-      setBusy(true);
+      setAsking(true);
       setProblem(null);
       try {
-        await api.unlockWithBiometric();
+        await answersWithin(api.unlockWithBiometric(), FINGERPRINT_LIMIT_MS);
         onUnlocked();
       } catch (error) {
         // Turning down a prompt the app opened by itself is an answer, not a problem.
-        if (!(offered && error instanceof IpcCallError && error.code === "biometric_cancelled")) {
+        if (error instanceof FingerprintSilent) {
+          setProblem(FINGERPRINT_SILENT);
+        } else if (
+          !(offered && error instanceof IpcCallError && error.code === "biometric_cancelled")
+        ) {
           setProblem(describeError(error));
         }
         api.biometricStatus().then(setBiometrics, () => setBiometrics(null));
       } finally {
-        setBusy(false);
+        setAsking(false);
       }
     },
     [api, onUnlocked],
@@ -75,7 +93,7 @@ export function UnlockScreen({ onUnlocked }: { onUnlocked: () => void }) {
             type="button"
             variant="secondary"
             className="mb-4 w-full"
-            disabled={busy}
+            disabled={asking || busy}
             onClick={() => void unlockWithBiometrics(false)}
           >
             Unlock with fingerprint or face

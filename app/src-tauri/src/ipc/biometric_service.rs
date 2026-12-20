@@ -1,6 +1,8 @@
 //! Biometric unlock on top of the vault service (ADR-0003, ADR-0016).
 
-use mfa_core::biometric::{Availability, BiometricError, BiometricProvider};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use mfa_core::biometric::{Availability, BiometricError, BiometricProvider, VaultKeyBytes};
 use mfa_core::vault::{Clock, Rng, Storage};
 
 use super::auto_sync::Schedule;
@@ -8,6 +10,58 @@ use super::device_settings::{DeviceSettings, MAX_REPROMPT_DAYS, SettingsStore};
 use super::dto::BiometricStatus;
 use super::error::{IpcError, IpcErrorCode};
 use super::service::VaultService;
+use super::sync_service::ServiceAccess;
+
+/// The platform's biometric facility, shared so that the fingerprint can be asked for without
+/// holding the service: a prompt that never answers must not freeze every other call.
+#[derive(Clone)]
+pub struct SharedBiometrics(Arc<Mutex<Box<dyn BiometricProvider>>>);
+
+impl SharedBiometrics {
+    pub fn new(provider: Box<dyn BiometricProvider>) -> Self {
+        Self(Arc::new(Mutex::new(provider)))
+    }
+
+    fn provider(&self) -> std::sync::MutexGuard<'_, Box<dyn BiometricProvider>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl BiometricProvider for SharedBiometrics {
+    fn availability(&self) -> Availability {
+        self.provider().availability()
+    }
+
+    fn enrol(
+        &mut self,
+        key: &[u8; mfa_core::vault::VAULT_KEY_LENGTH],
+    ) -> Result<(), BiometricError> {
+        self.provider().enrol(key)
+    }
+
+    fn release(&mut self) -> Result<VaultKeyBytes, BiometricError> {
+        self.provider().release()
+    }
+
+    fn remove(&mut self) {
+        self.provider().remove();
+    }
+}
+
+/// Unlocks with the biometric. The service is held only to check beforehand and to unlock
+/// afterwards, never while the person is being asked: the prompt can take long or never answer,
+/// and the device password must work meanwhile. The UI falls back to the password on any error.
+///
+/// # Errors
+/// Biometrics are off or due for the password, the prompt failed or was cancelled, or the key
+/// no longer opens the vault.
+pub fn unlock_with_biometric<S: Storage, C: Clock + Clone, R: Rng>(
+    access: &impl ServiceAccess<S, C, R>,
+) -> Result<(), IpcError> {
+    let mut provider = access.with(|service| service.begin_biometric_unlock())?;
+    let released = provider.release();
+    access.with(|service| service.finish_biometric_unlock(released))
+}
 
 impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
     /// Uses `provider` for biometric unlock and `store` for this device's settings.
@@ -17,7 +71,7 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         provider: Box<dyn BiometricProvider>,
         store: Box<dyn SettingsStore>,
     ) -> Self {
-        self.biometrics = provider;
+        self.biometrics = SharedBiometrics::new(provider);
         self.device = store;
         self.schedule = Schedule::new(self.device.load().auto_sync_settings());
         self
@@ -61,8 +115,9 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         Ok(())
     }
 
-    /// Unlocks with the biometric. The UI falls back to the device password on any error.
-    pub fn unlock_with_biometric(&mut self) -> Result<(), IpcError> {
+    /// The first step of [`unlock_with_biometric`]: checks that the biometric may be used and
+    /// hands out the provider to ask with.
+    pub(super) fn begin_biometric_unlock(&self) -> Result<SharedBiometrics, IpcError> {
         let settings = self.device.load();
         if !settings.biometric_enabled {
             return Err(IpcError::new(IpcErrorCode::BiometricNotEnabled));
@@ -70,7 +125,15 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         if settings.password_due(self.clock.unix_ms()) {
             return Err(IpcError::new(IpcErrorCode::PasswordDue));
         }
-        let key = match self.biometrics.release() {
+        Ok(self.biometrics.clone())
+    }
+
+    /// The last step of [`unlock_with_biometric`]: opens the vault with what the prompt gave.
+    pub(super) fn finish_biometric_unlock(
+        &mut self,
+        released: Result<VaultKeyBytes, BiometricError>,
+    ) -> Result<(), IpcError> {
+        let key = match released {
             Ok(key) => key,
             Err(BiometricError::Invalidated) => return Err(self.invalidated()),
             Err(error) => return Err(biometric_error(error)),

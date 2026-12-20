@@ -2,6 +2,8 @@ package dev.area51.android.mfaprovider
 
 import android.app.Activity
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
@@ -10,6 +12,9 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -18,6 +23,7 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
 import java.security.KeyStore
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -26,6 +32,25 @@ import javax.crypto.spec.GCMParameterSpec
 @InvokeArg
 class KeyToWrap {
   lateinit var key: String
+}
+
+/** Answers an invoke at most once, whichever of the prompt, the time limit or a failure comes first. */
+private class Answer(private val invoke: Invoke) {
+  private val settled = AtomicBoolean(false)
+
+  val isSettled: Boolean get() = settled.get()
+
+  fun resolve() {
+    if (settled.compareAndSet(false, true)) invoke.resolve()
+  }
+
+  fun resolve(data: JSObject) {
+    if (settled.compareAndSet(false, true)) invoke.resolve(data)
+  }
+
+  fun reject(message: String, code: String, failure: Exception? = null) {
+    if (settled.compareAndSet(false, true)) invoke.reject(message, code, failure)
+  }
 }
 
 /**
@@ -46,46 +71,48 @@ class KeystorePlugin(private val host: Activity) : Plugin(host) {
 
   @Command
   fun enrol(invoke: Invoke) {
+    val answer = Answer(invoke)
     val key = Base64.decode(invoke.parseArgs(KeyToWrap::class.java).key, Base64.NO_WRAP)
     try {
       deleteWrap()
       val cipher = Cipher.getInstance(TRANSFORMATION)
       cipher.init(Cipher.ENCRYPT_MODE, createKey())
-      authenticate(invoke, cipher, "Turn on fingerprint unlock") { proven ->
+      authenticate(answer, cipher, "Turn on fingerprint unlock") { proven ->
         val sealed = proven.doFinal(key)
         wrapFile().writeBytes(proven.iv + sealed)
         key.fill(0)
-        invoke.resolve()
+        answer.resolve()
       }
     } catch (failure: Exception) {
       key.fill(0)
-      invoke.reject("could not create the key", "platform", failure)
+      answer.reject("could not create the key", "platform", failure)
     }
   }
 
   @Command
   fun release(invoke: Invoke) {
+    val answer = Answer(invoke)
     val stored = if (wrapFile().exists()) wrapFile().readBytes() else null
     if (stored == null || stored.size <= IV_BYTES) {
-      invoke.reject("no key is stored", "invalidated")
+      answer.reject("no key is stored", "invalidated")
       return
     }
     try {
       val cipher = Cipher.getInstance(TRANSFORMATION)
       cipher.init(Cipher.DECRYPT_MODE, existingKey(), GCMParameterSpec(TAG_BITS, stored, 0, IV_BYTES))
-      authenticate(invoke, cipher, "Unlock your vault") { proven ->
+      authenticate(answer, cipher, "Unlock your vault") { proven ->
         val key = proven.doFinal(stored, IV_BYTES, stored.size - IV_BYTES)
-        invoke.resolve(JSObject().put("key", Base64.encodeToString(key, Base64.NO_WRAP)))
+        answer.resolve(JSObject().put("key", Base64.encodeToString(key, Base64.NO_WRAP)))
         key.fill(0)
       }
     } catch (failure: KeyPermanentlyInvalidatedException) {
       discard()
-      invoke.reject("the key was invalidated", "invalidated")
+      answer.reject("the key was invalidated", "invalidated")
     } catch (failure: java.security.UnrecoverableKeyException) {
       discard()
-      invoke.reject("the key is gone", "invalidated")
+      answer.reject("the key is gone", "invalidated")
     } catch (failure: Exception) {
-      invoke.reject("could not use the key", "platform", failure)
+      answer.reject("could not use the key", "platform", failure)
     }
   }
 
@@ -95,42 +122,75 @@ class KeystorePlugin(private val host: Activity) : Plugin(host) {
     invoke.resolve()
   }
 
+  /**
+   * Shows the system prompt once the activity is on the screen, and always ends: the prompt may
+   * refuse to start while the app is coming back, and then nothing would ever call us, so a
+   * failure to start is reported and a prompt that does not answer is cancelled after
+   * [PROMPT_LIMIT_MS].
+   */
   private fun authenticate(
-    invoke: Invoke,
+    answer: Answer,
     cipher: Cipher,
     title: String,
     onProven: (Cipher) -> Unit,
   ) {
     host.runOnUiThread {
-      val prompt = BiometricPrompt(
-        host as FragmentActivity,
-        ContextCompat.getMainExecutor(host),
-        object : BiometricPrompt.AuthenticationCallback() {
-          override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-            val proven = result.cryptoObject?.cipher
-            if (proven == null) {
-              invoke.reject("no cipher came back", "platform")
-              return
-            }
-            try {
-              onProven(proven)
-            } catch (failure: Exception) {
-              invoke.reject("could not use the key", "platform", failure)
-            }
+      val activity = host as FragmentActivity
+      val handler = Handler(Looper.getMainLooper())
+      var prompt: BiometricPrompt? = null
+      val giveUp = Runnable {
+        prompt?.cancelAuthentication()
+        answer.reject("the prompt did not answer in time", "cancelled")
+      }
+      val callback = object : BiometricPrompt.AuthenticationCallback() {
+        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+          handler.removeCallbacks(giveUp)
+          val proven = result.cryptoObject?.cipher
+          if (proven == null) {
+            answer.reject("no cipher came back", "platform")
+            return
           }
+          try {
+            onProven(proven)
+          } catch (failure: Exception) {
+            answer.reject("could not use the key", "platform", failure)
+          }
+        }
 
-          override fun onAuthenticationError(code: Int, message: CharSequence) {
-            invoke.reject(message.toString(), errorKind(code))
-          }
-        },
-      )
+        override fun onAuthenticationError(code: Int, message: CharSequence) {
+          handler.removeCallbacks(giveUp)
+          answer.reject(message.toString(), errorKind(code))
+        }
+      }
       val info = BiometricPrompt.PromptInfo.Builder()
         .setTitle(title)
         .setNegativeButtonText("Use password")
         .setAllowedAuthenticators(strong)
         .setConfirmationRequired(false)
         .build()
-      prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
+
+      fun show() {
+        if (answer.isSettled) return
+        try {
+          prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(host), callback)
+          prompt?.authenticate(info, BiometricPrompt.CryptoObject(cipher))
+        } catch (failure: Exception) {
+          handler.removeCallbacks(giveUp)
+          answer.reject("could not show the prompt", "platform", failure)
+        }
+      }
+
+      handler.postDelayed(giveUp, PROMPT_LIMIT_MS)
+      if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+        show()
+      } else {
+        activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+          override fun onResume(owner: LifecycleOwner) {
+            owner.lifecycle.removeObserver(this)
+            show()
+          }
+        })
+      }
     }
   }
 
@@ -189,5 +249,6 @@ class KeystorePlugin(private val host: Activity) : Plugin(host) {
     const val TRANSFORMATION = "AES/GCM/NoPadding"
     const val IV_BYTES = 12
     const val TAG_BITS = 128
+    const val PROMPT_LIMIT_MS = 30_000L
   }
 }

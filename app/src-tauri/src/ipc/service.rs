@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use mfa_core::biometric::{BiometricProvider, NoBiometrics};
+use mfa_core::biometric::NoBiometrics;
 use mfa_core::otp::OtpRegistry;
 use mfa_core::vault::{
     Clock, EntryChanges, KdfParams, LockPolicy, NewEntry, ProviderConfig, Rng, Storage,
@@ -23,6 +23,7 @@ use mfa_formats::otpauth::parse_otpauth;
 use mfa_formats::qr::{MAX_FILE_BYTES, decode_qr_image};
 
 use super::auto_sync::{Schedule, SyncHealth};
+use super::biometric_service::SharedBiometrics;
 use super::device_settings::{MemorySettings, SettingsStore};
 use super::dto::{
     DraftEditsRequest, DraftView, DuplicateKind, DuplicateView, EntryChangesRequest, EntryView,
@@ -39,7 +40,7 @@ use super::sync_service::PendingSync;
 pub struct VaultService<S: Storage, C: Clock, R: Rng> {
     pub(super) session: VaultSession<S, C, R>,
     pub(super) clock: C,
-    pub(super) biometrics: Box<dyn BiometricProvider>,
+    pub(super) biometrics: SharedBiometrics,
     pub(super) device: Box<dyn SettingsStore>,
     registry: OtpRegistry,
     /// Accounts read from links or QR codes, awaiting confirmation. Dropped when the vault locks.
@@ -65,7 +66,7 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         Self {
             session: VaultSession::new(storage, clock.clone(), rng, LockPolicy::default()),
             clock,
-            biometrics: Box::new(NoBiometrics),
+            biometrics: SharedBiometrics::new(Box::new(NoBiometrics)),
             device: Box::new(MemorySettings::default()),
             registry: OtpRegistry::with_builtins(),
             drafts: Vec::new(),
@@ -2131,6 +2132,7 @@ mod tests {
     }
 
     mod biometrics {
+        use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::{Arc, Mutex};
 
         use mfa_core::biometric::{Availability, BiometricError, BiometricProvider, VaultKeyBytes};
@@ -2143,6 +2145,7 @@ mod tests {
 
         #[derive(Default)]
         struct FakeState {
+            service_held_during_prompt: Option<bool>,
             available: bool,
             wrapped: Option<[u8; 32]>,
             next_release: Option<BiometricError>,
@@ -2151,7 +2154,7 @@ mod tests {
 
         /// A phone: wraps the key it is given and gives it back unless told to misbehave.
         #[derive(Clone, Default)]
-        struct FakePhone(Arc<Mutex<FakeState>>);
+        struct FakePhone(Arc<Mutex<FakeState>>, Arc<AtomicBool>);
 
         impl FakePhone {
             fn with_biometrics() -> Self {
@@ -2162,6 +2165,15 @@ mod tests {
 
             fn fail_next_prompt_with(&self, error: BiometricError) {
                 self.0.lock().unwrap().next_release = Some(error);
+            }
+
+            fn service_in_use_flag(&self) -> Arc<AtomicBool> {
+                self.1.clone()
+            }
+
+            /// Whether the service was in use at the moment the person was asked, if they were.
+            fn service_held_during_prompt(&self) -> Option<bool> {
+                self.0.lock().unwrap().service_held_during_prompt
             }
 
             fn prompts(&self) -> u32 {
@@ -2194,6 +2206,7 @@ mod tests {
             fn release(&mut self) -> Result<VaultKeyBytes, BiometricError> {
                 let mut state = self.0.lock().unwrap();
                 state.prompts += 1;
+                state.service_held_during_prompt = Some(self.1.load(Ordering::SeqCst));
                 if let Some(error) = state.next_release.take() {
                     return Err(error);
                 }
@@ -2206,6 +2219,29 @@ mod tests {
             fn remove(&mut self) {
                 self.0.lock().unwrap().wrapped = None;
             }
+        }
+
+        /// The app's way in: the service is "held" only while an action runs, as the real lock is.
+        struct Access<'a> {
+            service: std::cell::RefCell<&'a mut TestService>,
+            held: Arc<AtomicBool>,
+        }
+
+        impl crate::ipc::sync_service::ServiceAccess<MemoryStorage, TestClock, CountingRng> for Access<'_> {
+            fn with<T>(&self, action: impl FnOnce(&mut TestService) -> T) -> T {
+                self.held.store(true, Ordering::SeqCst);
+                let result = action(&mut self.service.borrow_mut());
+                self.held.store(false, Ordering::SeqCst);
+                result
+            }
+        }
+
+        fn unlock_with_biometric(service: &mut TestService) -> Result<(), IpcError> {
+            let access = Access {
+                service: std::cell::RefCell::new(service),
+                held: Arc::default(),
+            };
+            crate::ipc::biometric_service::unlock_with_biometric(&access)
         }
 
         struct UnwritableSettings;
@@ -2294,8 +2330,31 @@ mod tests {
             let mut device = enabled_and_locked();
             assert!(device.service.biometric_status().enabled);
             assert!(!device.service.status().unwrap().unlocked);
-            device.service.unlock_with_biometric().unwrap();
+            unlock_with_biometric(&mut device.service).unwrap();
             assert_eq!(accounts(&mut device.service), ["alice"]);
+            assert_eq!(device.phone.prompts(), 1);
+        }
+
+        #[test]
+        fn the_service_is_not_held_while_the_person_is_asked() {
+            let mut device = enabled_and_locked();
+            let access = Access {
+                service: std::cell::RefCell::new(&mut device.service),
+                held: device.phone.service_in_use_flag(),
+            };
+            crate::ipc::biometric_service::unlock_with_biometric(&access).unwrap();
+            assert_eq!(device.phone.service_held_during_prompt(), Some(false));
+        }
+
+        #[test]
+        fn the_service_is_held_for_the_checks_before_and_after() {
+            let mut device = enabled_and_locked();
+            let access = Access {
+                service: std::cell::RefCell::new(&mut device.service),
+                held: device.phone.service_in_use_flag(),
+            };
+            crate::ipc::biometric_service::unlock_with_biometric(&access).unwrap();
+            assert!(!access.held.load(Ordering::SeqCst), "and let go again");
             assert_eq!(device.phone.prompts(), 1);
         }
 
@@ -2304,7 +2363,7 @@ mod tests {
             let mut device = device();
             device.service.lock();
             assert_eq!(
-                code(device.service.unlock_with_biometric()),
+                code(unlock_with_biometric(&mut device.service)),
                 IpcErrorCode::BiometricNotEnabled
             );
             assert_eq!(device.phone.prompts(), 0);
@@ -2317,24 +2376,24 @@ mod tests {
                 .phone
                 .fail_next_prompt_with(BiometricError::Cancelled);
             assert_eq!(
-                code(device.service.unlock_with_biometric()),
+                code(unlock_with_biometric(&mut device.service)),
                 IpcErrorCode::BiometricCancelled
             );
             device.phone.fail_next_prompt_with(BiometricError::Failed);
             assert_eq!(
-                code(device.service.unlock_with_biometric()),
+                code(unlock_with_biometric(&mut device.service)),
                 IpcErrorCode::BiometricFailed
             );
             assert!(!device.service.status().unwrap().unlocked);
             assert!(device.service.biometric_status().enabled);
-            device.service.unlock_with_biometric().unwrap();
+            unlock_with_biometric(&mut device.service).unwrap();
         }
 
         #[test]
         fn the_password_always_still_works() {
             let mut device = enabled_and_locked();
             device.phone.fail_next_prompt_with(BiometricError::Failed);
-            let _ = device.service.unlock_with_biometric();
+            let _ = unlock_with_biometric(&mut device.service);
             device.service.unlock(PASSWORD).unwrap();
         }
 
@@ -2345,13 +2404,13 @@ mod tests {
                 .phone
                 .fail_next_prompt_with(BiometricError::Invalidated);
             assert_eq!(
-                code(device.service.unlock_with_biometric()),
+                code(unlock_with_biometric(&mut device.service)),
                 IpcErrorCode::BiometricInvalidated
             );
             assert!(!device.service.biometric_status().enabled);
             assert!(!device.phone.holds_a_wrap());
             assert_eq!(
-                code(device.service.unlock_with_biometric()),
+                code(unlock_with_biometric(&mut device.service)),
                 IpcErrorCode::BiometricNotEnabled
             );
         }
@@ -2361,7 +2420,7 @@ mod tests {
             let mut device = enabled_and_locked();
             device.phone.hold_another_key();
             assert_eq!(
-                code(device.service.unlock_with_biometric()),
+                code(unlock_with_biometric(&mut device.service)),
                 IpcErrorCode::BiometricInvalidated
             );
             assert!(!device.service.biometric_status().enabled);
@@ -2374,7 +2433,7 @@ mod tests {
             device.clock.advance_secs(7 * DAY_SECONDS + 1);
             assert!(device.service.biometric_status().password_due);
             assert_eq!(
-                code(device.service.unlock_with_biometric()),
+                code(unlock_with_biometric(&mut device.service)),
                 IpcErrorCode::PasswordDue
             );
             assert_eq!(device.phone.prompts(), 0);
@@ -2387,14 +2446,14 @@ mod tests {
             device.service.unlock(PASSWORD).unwrap();
             device.service.lock();
             assert!(!device.service.biometric_status().password_due);
-            device.service.unlock_with_biometric().unwrap();
+            unlock_with_biometric(&mut device.service).unwrap();
         }
 
         #[test]
         fn a_biometric_unlock_does_not_start_the_period_again() {
             let mut device = enabled_and_locked();
             device.clock.advance_secs(6 * DAY_SECONDS);
-            device.service.unlock_with_biometric().unwrap();
+            unlock_with_biometric(&mut device.service).unwrap();
             device.service.lock();
             device.clock.advance_secs(2 * DAY_SECONDS);
             assert!(device.service.biometric_status().password_due);
@@ -2406,7 +2465,7 @@ mod tests {
             device.service.set_biometric_reprompt_days(30).unwrap();
             assert_eq!(device.service.biometric_status().reprompt_days, 30);
             device.clock.advance_secs(20 * DAY_SECONDS);
-            device.service.unlock_with_biometric().unwrap();
+            unlock_with_biometric(&mut device.service).unwrap();
             for bad in [0, 366] {
                 assert_eq!(
                     code(device.service.set_biometric_reprompt_days(bad)),
@@ -2438,7 +2497,7 @@ mod tests {
                 .unwrap();
             device.service.biometric_enable("another password").unwrap();
             device.service.lock();
-            device.service.unlock_with_biometric().unwrap();
+            unlock_with_biometric(&mut device.service).unwrap();
         }
 
         #[test]
@@ -2462,7 +2521,7 @@ mod tests {
                     .is_err()
             );
             device.service.lock();
-            device.service.unlock_with_biometric().unwrap();
+            unlock_with_biometric(&mut device.service).unwrap();
         }
 
         #[test]
@@ -2472,7 +2531,7 @@ mod tests {
             assert!(!device.phone.holds_a_wrap());
             assert!(!device.service.biometric_status().enabled);
             assert_eq!(
-                code(device.service.unlock_with_biometric()),
+                code(unlock_with_biometric(&mut device.service)),
                 IpcErrorCode::BiometricNotEnabled
             );
         }

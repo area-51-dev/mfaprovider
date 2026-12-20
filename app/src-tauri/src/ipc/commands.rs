@@ -10,6 +10,7 @@ use mfa_storage::FileStorage;
 use tauri::State;
 use zeroize::Zeroizing;
 
+use super::biometric_service;
 use super::device_settings::FileSettings;
 use super::dto::{
     BiometricStatus, DraftEditsRequest, DraftView, DuplicateView, EntryChangesRequest, EntryView,
@@ -110,7 +111,7 @@ pub async fn biometric_disable(state: State<'_, AppState>) -> Result<(), IpcErro
 
 #[tauri::command]
 pub async fn unlock_with_biometric(state: State<'_, AppState>) -> Result<(), IpcError> {
-    state.service().unlock_with_biometric()
+    biometric_service::unlock_with_biometric(&*state)
 }
 
 #[tauri::command]

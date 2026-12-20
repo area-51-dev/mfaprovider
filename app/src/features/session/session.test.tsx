@@ -133,6 +133,35 @@ describe("UnlockScreen", () => {
     await waitFor(() => expect(onUnlocked).toHaveBeenCalled());
   });
 
+  it("leaves the password usable while the fingerprint is pending", async () => {
+    const api = fakeApi({
+      biometricStatus: bio({}),
+      unlockWithBiometric: vi.fn().mockReturnValue(new Promise(() => undefined)),
+    });
+    const onUnlocked = vi.fn();
+    render(withApi(api, <UnlockScreen onUnlocked={onUnlocked} />));
+    await waitFor(() => expect(api.unlockWithBiometric).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("Device password")).toBeEnabled();
+    await userEvent.type(screen.getByLabelText("Device password"), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    await waitFor(() => expect(onUnlocked).toHaveBeenCalled());
+    expect(api.unlock).toHaveBeenCalledWith("correct horse");
+  });
+
+  it("stops waiting for a fingerprint that never answers and says so", async () => {
+    vi.useFakeTimers();
+    const api = fakeApi({
+      biometricStatus: bio({}),
+      unlockWithBiometric: vi.fn().mockReturnValue(new Promise(() => undefined)),
+    });
+    render(withApi(api, <UnlockScreen onUnlocked={vi.fn()} />));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole("button", { name: /fingerprint/ })).toBeDisabled();
+    await act(() => vi.advanceTimersByTimeAsync(45_000));
+    expect(screen.getByRole("alert")).toHaveTextContent("The fingerprint did not answer");
+    expect(screen.getByRole("button", { name: /fingerprint/ })).toBeEnabled();
+  });
+
   it("asks once more each time the app comes back", async () => {
     const api = fakeApi({
       biometricStatus: bio({}),
