@@ -83,7 +83,7 @@ export function JoinSync({
             <>
               {named.name !== null && (
                 <p className="text-sm">
-                  Name of this sync: <strong>{named.name}</strong>
+                  Name written in the file, not checked yet: <strong>{named.name}</strong>
                 </p>
               )}
               {step(named.name)}

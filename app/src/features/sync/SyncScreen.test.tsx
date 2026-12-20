@@ -201,7 +201,9 @@ describe("turning sync on", () => {
     await click(user, "Copy secret");
 
     expect(writeText).toHaveBeenCalledWith(SECRET);
-    expect(await screen.findByRole("status")).toHaveTextContent("emptied in 30 seconds");
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("emptied in 30 seconds");
+    expect(status).toHaveTextContent(/history .* may keep a copy/);
   });
 
   it("warns that locking now makes the shown secret useless", async () => {
@@ -358,6 +360,18 @@ describe("joining", () => {
     expect(seen).toHaveTextContent("9F3A-0C11, 12,457 bytes");
     expect(seen).toHaveTextContent("Show file fingerprint");
     expect(api.syncChosenFingerprint).toHaveBeenCalledTimes(2);
+  });
+
+  it("says that the name shown on the join screen comes from the file and is not checked yet", async () => {
+    await toSecret({
+      syncChosenFingerprint: vi
+        .fn()
+        .mockResolvedValue({ fingerprint: "9F3A-0C11", size_bytes: 12457, name: "Work" }),
+    });
+
+    expect(await screen.findByText(/Name written in the file, not checked yet/)).toHaveTextContent(
+      "Work",
+    );
   });
 
   it("goes no further, and says so once, when the chosen file cannot be read", async () => {

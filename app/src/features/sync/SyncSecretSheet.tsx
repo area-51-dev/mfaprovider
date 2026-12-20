@@ -61,8 +61,9 @@ function CopySecret({ secret }: { secret: string }) {
       </Button>
       {copied === true && (
         <p role="status" className="text-sm text-muted-foreground">
-          Copied. The clipboard is emptied in {CLIPBOARD_CLEAR_MS / 1000} seconds. Other apps and
-          the system's clipboard history may still have seen it.
+          Copied. The clipboard is emptied in {CLIPBOARD_CLEAR_MS / 1000} seconds, but a clipboard
+          history (Windows Win+V, a cloud clipboard, a phone's keyboard or preview) may keep a
+          copy. Paste it into your password manager and check the history.
         </p>
       )}
       {copied === false && (

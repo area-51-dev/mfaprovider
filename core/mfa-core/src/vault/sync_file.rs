@@ -63,14 +63,33 @@ pub enum SyncFileError {
     Vault(#[from] VaultError),
 }
 
-/// Whether `name` is one a sync can have: trimmed, 1 to 64 characters, no control characters.
+/// Whether `name` is one a sync can have: trimmed, 1 to 64 characters, no control characters and
+/// no invisible or direction-changing ones, which could make a name read as another (TASK-0073).
 #[must_use]
 pub fn is_valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.trim() == name
         && name.chars().count() <= MAX_NAME_CHARS
         && name.len() <= MAX_NAME_BYTES
-        && !name.chars().any(char::is_control)
+        && !name
+            .chars()
+            .any(|c| c.is_control() || is_invisible_or_bidirectional(c))
+}
+
+/// Format characters (Unicode category Cf) that draw nothing or change the reading direction.
+/// Variation selectors stay allowed: emoji need them.
+fn is_invisible_or_bidirectional(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
 }
 
 /// The part of a sync file that only a password change, a rename or a new master key rewrites:
@@ -727,10 +746,25 @@ mod tests {
     #[test]
     fn a_name_no_sync_can_have_is_refused_everywhere() {
         let too_long = "x".repeat(MAX_NAME_CHARS + 1);
-        for bad in ["", " padded", "line\nbreak", too_long.as_str()] {
+        for bad in [
+            "",
+            " padded",
+            "line\nbreak",
+            too_long.as_str(),
+            "zero\u{200B}width",
+            "evil\u{202E}gnp.exe",
+            "isolate\u{2066}d",
+            "bom\u{FEFF}",
+            "soft\u{00AD}hyphen",
+            "tag\u{E0041}",
+        ] {
             assert!(!is_valid_name(bad), "{bad:?}");
             assert_eq!(header().named(bad), Err(SyncFileError::InvalidHeader));
         }
+        assert!(
+            is_valid_name("Home \u{1F3E0}\u{FE0F}"),
+            "emoji keep working"
+        );
         let mut forged = file();
         forged[126] = b'\n';
         assert_eq!(with_key(&forged).unwrap_err(), SyncFileError::InvalidHeader);

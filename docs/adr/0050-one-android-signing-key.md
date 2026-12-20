@@ -13,7 +13,7 @@ The app is published as a signed APK on GitHub Releases and, later, on Google Pl
 3. **Google's key everywhere:** download the Google-signed universal APK from Play Console for each release and attach it to GitHub. One signature, but manual, Play must accept the build first, and we depend on Google's account standing.
 
 ## Decision
-Option 2 (user, 2026-12-21). The key is made by `scripts/make-android-key.ps1`, kept offline by the user, and its secrets are in GitHub Actions. The same key signs the GitHub APK and the AAB for Play, and is uploaded to Play App Signing before the first release. The release workflow builds the APK and the AAB together. A separate Play upload key (optional in the console) is not used for now.
+Option 2 (user, 2026-12-21). The key is made by `scripts/make-android-key.ps1`, kept offline by the user, and its secrets are in GitHub Actions. The same key signs the GitHub APK and the AAB for Play, and is uploaded to Play App Signing before the first release. The release workflow builds the APK and the AAB together. A separate Play upload key (optional in the console) is not used for now. The key is only ever given to a `sign` job that runs `apksigner` and `jarsigner` and nothing else, through the secrets of a GitHub Environment `release` that only `main` and `v*` tags can use; the jobs that build the app never see it (TASK-0071, review findings F-24 and F-25).
 
 ## Consequences
 + A GitHub install and a Play install update each other; the release job stays automatic.

@@ -348,6 +348,7 @@ pub async fn draft_from_link(
     state: State<'_, AppState>,
     text: String,
 ) -> Result<Vec<DraftView>, IpcError> {
+    let text = Zeroizing::new(text);
     state.service().draft_from_link(&text)
 }
 
@@ -357,6 +358,7 @@ pub async fn draft_from_image(
     state: State<'_, AppState>,
     image: String,
 ) -> Result<Vec<DraftView>, IpcError> {
+    let image = Zeroizing::new(image);
     state.service().draft_from_image(&image)
 }
 
@@ -409,6 +411,7 @@ pub async fn import_preview(
     password: Option<String>,
 ) -> Result<ImportPreview, IpcError> {
     let password = Zeroizing::new(password.unwrap_or_default());
+    let file = Zeroizing::new(file);
     let bytes = Zeroizing::new(decode_base64_file(&file)?);
     state.service().import_preview(&format, &bytes, &password)
 }
@@ -466,6 +469,7 @@ pub async fn sync_secret_from_image(
     state: State<'_, AppState>,
     image: String,
 ) -> Result<String, IpcError> {
+    let image = Zeroizing::new(image);
     state.service().sync_secret_from_image(&image)
 }
 

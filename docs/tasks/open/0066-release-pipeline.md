@@ -45,7 +45,7 @@ Everything between "the code is good" and "a person can download it": a release 
 - 2026-12-21 (user): ADR-0050: our own key signs the APK and the AAB, and goes to Play as the app signing key. Workflow now builds `--apk --aab`. Not yet run.
 
 ## Next step
-State on 2026-12-20: version 0.11.2 on main, CI green, one app id `dev.area51.mfaprovider` (ADR-0047), sync names and secret QR done (TASK-0069, done). The dry run of release.yml was green before the name feature; re-run it once (`gh workflow run release.yml --ref main`, never poll; use `gh run watch`).
-1. The user makes the Android keystore and adds the four secrets (docs/release.md): ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Until then the release APK is unsigned.
-2. Done 2026-12-20: notices, SBOM (ADR-0049), F-18 (exception in the threat model), ADR statuses (0023, 0024, 0028, 0033 accepted after checking the code; 0010 and 0035 stay proposed on purpose, not built). Left: the Windows SmartScreen note in the release notes, then the dry run (the `sbom` job has never run).
-3. Then settle the version number with the user and tag. Never tag or change the version without the go-ahead. See also TASK-0070 (old tasks to close) and the memory notes (GitHub limits: no polling, pushes take 10-15 min, run them in the background).
+State on 2026-12-21: notices, SBOM, F-18, ADR statuses and the third security review are done (TASK-0013); the review fixes F-24, F-25 (signing only in the `sign` job, Environment `release`) and F-29 are written (TASK-0071, 0075), F-27, F-28 are done, F-26 is open (TASK-0072).
+1. The user makes the key (`scripts/make-android-key.ps1`), exports it to Play (PEPK, ADR-0050), makes the Environment `release` with its four secrets and a required reviewer, and the `v*` tag ruleset (docs/release.md).
+2. Claude starts the dry run (`gh workflow run release.yml --ref main`, never poll, `gh run watch`); the user approves the `sign` job; the user installs the signed APK and checks that the printed certificate equals Google Play's; Windows/Linux/Fedora artifacts are tried.
+3. Remaining: the Windows SmartScreen note, F-26 decision, the version number, the tag. Never tag or change the version without the go-ahead.
