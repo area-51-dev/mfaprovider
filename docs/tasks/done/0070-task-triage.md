@@ -1,6 +1,6 @@
 # TASK-0070: Triage the old in-progress tasks
 
-- Status: open
+- Status: done
 - Created: 2026-12-20
 - Updated: 2026-12-20
 - Related ADRs: none
@@ -9,7 +9,7 @@
 `docs/tasks/open/` holds many tasks marked in-progress whose only remaining step is "the user tries it" or "commit". Their work has been built, committed and shipped over versions 0.1.0 to 0.11.2. Go through them with the user and move each finished one to `done/`, so the resume protocol reads only live work.
 
 ## Acceptance criteria
-- [ ] Each task below is either moved to `done/` (Status: done, a version noted) or given a real, current Next step.
+- [x] Each task below is either moved to `done/` (Status: done, a version noted) or given a real, current Next step.
 
 ## Decisions & notes (append-only, dated)
 - 2026-12-20: Housekeeping already moved 0052, 0058-0065, 0068 and 0069 to `done/`.
@@ -18,6 +18,7 @@
 
 ## Progress log (append-only, dated)
 - 2026-12-20: Task created.
+- 2026-12-20 (user): the "probably finished" list was confirmed and moved to `done/`; the files do not record exact versions, so they say "0.1.0-0.11.2 line".
 
 ## Next step
-Ask the user once whether the "probably finished" tasks can be closed; close them; update the two lists above.
+Done. Nothing left to triage.

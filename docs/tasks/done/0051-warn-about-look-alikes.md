@@ -1,8 +1,8 @@
 # TASK-0051: Warn when the vault holds look-alike accounts or folders
 
-- Status: in-progress
+- Status: done (shipped in the 0.1.0-0.11.2 line; closed in TASK-0070 on 2026-12-20)
 - Created: 2026-12-06
-- Updated: 2026-12-06
+- Updated: 2026-12-20
 - Related ADRs: ADR-0039 (merging folders), ADR-0034
 
 ## Goal

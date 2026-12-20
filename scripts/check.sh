@@ -36,6 +36,11 @@ pnpm typecheck
 pnpm exec vitest run --pool=vmThreads
 pnpm build
 
+step "Third-party notices are up to date"
+cd "$root"
+node --test scripts/supply-chain/supply-chain.test.mjs
+node scripts/supply-chain/cli.mjs notices --check
+
 step "Dependency audit"
 cd "$root"
 cargo deny --manifest-path core/Cargo.toml --config deny.toml check

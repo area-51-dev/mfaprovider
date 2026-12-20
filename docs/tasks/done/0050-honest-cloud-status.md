@@ -1,8 +1,8 @@
 # TASK-0050: Honest sync status for files kept by a cloud app, and an "Open <app>" button
 
-- Status: in-progress
+- Status: done (shipped in the 0.1.0-0.11.2 line; closed in TASK-0070 on 2026-12-20)
 - Created: 2026-12-06
-- Updated: 2026-12-06
+- Updated: 2026-12-20
 - Related ADRs: ADR-0029, ADR-0035 (provider plugins, still proposed), ADR-0038
 
 ## Goal

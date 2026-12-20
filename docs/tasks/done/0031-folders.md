@@ -1,8 +1,8 @@
 # TASK-0031: Folders (format v2 with migrations), cards and search across both
 
-- Status: in-progress
+- Status: done (shipped in the 0.1.0-0.11.2 line; closed in TASK-0070 on 2026-12-20)
 - Created: 2026-12-02
-- Updated: 2026-12-02
+- Updated: 2026-12-20
 - Related ADRs: ADR-0030 (proposed), ADR-0004, ADR-0011, ADR-0018
 
 ## Goal

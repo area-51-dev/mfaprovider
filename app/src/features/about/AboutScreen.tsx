@@ -5,11 +5,14 @@ import { Notice } from "@/components/notice";
 import { useApi } from "@/ipc/api-context";
 import { describeError } from "@/ipc/error-message";
 
+import { ThirdPartyNotices } from "./ThirdPartyNotices";
+
 /** What the app is, which version it is, and where its source lives. */
 export function AboutScreen() {
   const api = useApi();
   const [version, setVersion] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [showLicences, setShowLicences] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,9 +49,15 @@ export function AboutScreen() {
         <dt className="text-muted-foreground">Licence</dt>
         <dd>AGPL-3.0-or-later</dd>
       </dl>
-      <Button variant="outline" className="self-start" onClick={() => void openProjectPage()}>
-        Project on GitHub
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => void openProjectPage()}>
+          Project on GitHub
+        </Button>
+        <Button variant="outline" onClick={() => setShowLicences((shown) => !shown)}>
+          {showLicences ? "Hide third-party licences" : "Third-party licences"}
+        </Button>
+      </div>
+      {showLicences && <ThirdPartyNotices />}
       {problem && (
         <Notice tone="error">
           {problem}

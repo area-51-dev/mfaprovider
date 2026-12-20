@@ -49,3 +49,4 @@
 | [0046](0046-desktop-release-identifier.md) | Desktop release builds use a valid bundle identifier (separate data folder from development builds) | superseded by 0047 |
 | [0047](0047-one-app-identifier.md) | One app identifier (`dev.area51.mfaprovider`) on every platform | accepted |
 | [0048](0048-sync-name-in-the-file.md) | The sync name lives in the sync file (format version 2); per-sync names in password managers; unique per device | accepted |
+| [0049](0049-third-party-notices-and-sbom.md) | Third-party notices and SBOM from our own script, not extra tools | accepted |

@@ -75,6 +75,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Third-party notices are up to date, and the supply-chain scripts pass
+        run: |
+          node --test ../scripts/supply-chain/supply-chain.test.mjs
+          node ../scripts/supply-chain/cli.mjs notices --check
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Generated IPC types are up to date

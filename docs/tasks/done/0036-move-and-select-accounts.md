@@ -1,8 +1,8 @@
 # TASK-0036: Move accounts out of a folder, select several, and try two-column cards
 
-- Status: in-progress (waiting for the user to try it)
+- Status: done (shipped in the 0.1.0-0.11.2 line; closed in TASK-0070 on 2026-12-20)
 - Created: 2026-12-02
-- Updated: 2026-12-02
+- Updated: 2026-12-20
 - Related ADRs: ADR-0030 (folders)
 
 ## Goal

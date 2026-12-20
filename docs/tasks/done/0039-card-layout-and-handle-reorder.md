@@ -1,8 +1,8 @@
 # TASK-0039: Card layout on the phone, reorder by the move handle
 
-- Status: in-progress
+- Status: done (shipped in the 0.1.0-0.11.2 line; closed in TASK-0070 on 2026-12-20)
 - Created: 2026-12-03
-- Updated: 2026-12-03
+- Updated: 2026-12-20
 - Related ADRs: none (no decision beyond TASK-0036)
 
 ## Goal

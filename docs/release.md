@@ -21,6 +21,9 @@ Done by the person who owns the app, once, and the key is kept offline. **If thi
 4. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. The workflow builds everything again and creates a **draft** release with the installers, the APK and `SHA256SUMS.txt`, and the changelog section as its notes.
 5. Read the draft, then publish it on GitHub.
 
+## Dependencies changed?
+Re-run `node scripts/supply-chain/cli.mjs notices` and commit `app/src/features/about/third-party-notices.txt`; CI fails when it is stale. The release attaches `mfa-provider.cdx.json` (CycloneDX) made by the same script.
+
 ## One identifier
 The app is `dev.area51.mfaprovider` on every platform (ADR-0047). It is permanent once the app is on Google Play. A development build and an installed release on one PC share one vault folder.
 

@@ -1,8 +1,8 @@
 # TASK-0025: Password boxes: eye button, no context menu on desktop
 
-- Status: in-progress
+- Status: done (shipped in the 0.1.0-0.11.2 line; closed in TASK-0070 on 2026-12-20)
 - Created: 2026-11-30
-- Updated: 2026-11-30
+- Updated: 2026-12-20
 - Related ADRs: ADR-0022, ADR-0023
 
 ## Goal

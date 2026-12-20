@@ -1,8 +1,8 @@
 # TASK-0027: Change the device password in settings
 
-- Status: in-progress
+- Status: done (shipped in the 0.1.0-0.11.2 line; closed in TASK-0070 on 2026-12-20)
 - Created: 2026-11-30
-- Updated: 2026-11-30
+- Updated: 2026-12-20
 - Related ADRs: ADR-0011, ADR-0016, ADR-0024
 
 ## Goal

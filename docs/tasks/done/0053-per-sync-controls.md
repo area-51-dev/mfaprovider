@@ -1,8 +1,8 @@
 # TASK-0053: Each sync gets its own status icon and "Sync now" button
 
-- Status: in-progress
+- Status: done (shipped in the 0.1.0-0.11.2 line; closed in TASK-0070 on 2026-12-20)
 - Created: 2026-12-07 (written after the work began; the user asked for it on 2026-12-06 and the file was missed)
-- Updated: 2026-12-07
+- Updated: 2026-12-20
 - Related ADRs: ADR-0034 (sync targets), ADR-0032
 
 ## Goal
