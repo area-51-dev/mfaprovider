@@ -17,7 +17,7 @@ Everything between "the code is good" and "a person can download it": a release 
 - [x] F-21: a `THIRD-PARTY-NOTICES` text generated from the dependency trees (Rust and npm), compiled into the app and reachable from the About screen (ADR-0049). Written and tested locally; not yet seen in an installer.
 - [x] F-20: `CHANGELOG.md` (Keep a Changelog), built from the done tasks, with the first release section.
 - [x] (written, not yet run in the workflow) SBOM (CycloneDX) for the Rust and npm trees, attached to the release (ADR-0049).
-- [ ] F-18: the dev-only `pnpm audit` findings are upgraded or recorded as an exception in `docs/`.
+- [x] F-18: the `cross-spawn` findings are fixed by a lockfile refresh; the two moderate `minimatch` findings (dev tool `shadcn`, not shipped) are recorded as an exception in `docs/threat-model.md`.
 - [ ] ADR statuses settled before release (0010, 0023, 0024, 0028, 0033, 0035: accept, reject or defer each).
 - [x] The release checklist (`docs/release.md`): version, changelog, checks, tag, verify downloads, how to publish.
 - [ ] A dry run: a tag on a branch fork or a `workflow_dispatch` run produces the artifacts; the Windows and Linux installers install and start; the signed APK installs on the phone.
@@ -45,5 +45,5 @@ Everything between "the code is good" and "a person can download it": a release 
 ## Next step
 State on 2026-12-20: version 0.11.2 on main, CI green, one app id `dev.area51.mfaprovider` (ADR-0047), sync names and secret QR done (TASK-0069, done). The dry run of release.yml was green before the name feature; re-run it once (`gh workflow run release.yml --ref main`, never poll; use `gh run watch`).
 1. The user makes the Android keystore and adds the four secrets (docs/release.md): ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Until then the release APK is unsigned.
-2. Claude writes (notices and SBOM done 2026-12-20, ADR-0049; the next dry run must show the `sbom` job green): F-18 dev-audit exception or upgrade in docs/; settle ADR statuses 0010, 0023, 0024, 0028, 0033, 0035.
+2. Done 2026-12-20: notices, SBOM (ADR-0049), F-18 (exception in the threat model). Left: settle ADR statuses 0010, 0023, 0024, 0028, 0033, 0035 (the user decides; 0023, 0024, 0028 and 0033 describe shipped features), the Windows SmartScreen note, then the dry run.
 3. Then settle the version number with the user and tag. Never tag or change the version without the go-ahead. See also TASK-0070 (old tasks to close) and the memory notes (GitHub limits: no polling, pushes take 10-15 min, run them in the background).
