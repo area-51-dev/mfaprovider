@@ -46,8 +46,11 @@ export function npmDependencies(root) {
   return [...flattenNpm(project.dependencies, new Map()).values()];
 }
 
+const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Sorted without locale rules, so every machine writes the same order. */
 export function collectDependencies(root) {
   return [...cargoDependencies(root), ...npmDependencies(root)].sort(
-    (a, b) => a.ecosystem.localeCompare(b.ecosystem) || a.name.localeCompare(b.name) || a.version.localeCompare(b.version),
+    (a, b) => byCodeUnit(a.ecosystem, b.ecosystem) || byCodeUnit(a.name, b.name) || byCodeUnit(a.version, b.version),
   );
 }

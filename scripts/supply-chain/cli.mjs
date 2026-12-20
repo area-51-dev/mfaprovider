@@ -29,7 +29,7 @@ function writeSbom(file) {
   writeFileSync(file, renderSbom(collectDependencies(root), appVersion, new Date().toISOString()));
 }
 
-if (command === "notices") writeNotices(argument === "--check");
+if (command === "notices" && (argument === undefined || argument === "--check")) writeNotices(argument === "--check");
 else if (command === "sbom" && argument) writeSbom(argument);
 else {
   console.error("usage: cli.mjs notices [--check] | sbom <file>");

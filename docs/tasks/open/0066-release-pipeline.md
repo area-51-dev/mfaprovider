@@ -40,6 +40,8 @@ Everything between "the code is good" and "a person can download it": a release 
 - 2026-12-20: Written: `.github/workflows/release.yml` (windows, linux on ubuntu-22.04, fedora container with dnf install and an Xvfb start, android, draft release), Android signing from the environment in `build.gradle.kts`, `CHANGELOG.md`, `docs/release.md` (key creation and secrets). Nothing of it has been run yet.
 - 2026-12-20: Notices and SBOM: `scripts/supply-chain/` (collect, notices, sbom, cli, tests), `third-party-notices.txt` committed and shown from About ("Third-party licences", lazy chunk), freshness checked in `scripts/check.sh` and CI, `sbom` job in release.yml (ADR-0049).
 
+- 2026-12-20: Code review of 5a7cd16 (medium): fixed locale-dependent sort, silent missing licence texts (now an explicit section; `COPYRIGHT` files matched), non-SPDX licence strings in the SBOM, unhandled chunk load failure, lax CLI arguments. Not done: per-version notes in the 20 closed tasks (TASK-0070) because the files do not record them; the `sbom` job still needs its dry run.
+
 ## Next step
 State on 2026-12-20: version 0.11.2 on main, CI green, one app id `dev.area51.mfaprovider` (ADR-0047), sync names and secret QR done (TASK-0069, done). The dry run of release.yml was green before the name feature; re-run it once (`gh workflow run release.yml --ref main`, never poll; use `gh run watch`).
 1. The user makes the Android keystore and adds the four secrets (docs/release.md): ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Until then the release APK is unsigned.

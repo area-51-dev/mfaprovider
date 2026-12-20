@@ -19,3 +19,5 @@ Option 2. Both outputs come from the same list of components: the shell's normal
 - Changing a dependency means re-running `node scripts/supply-chain/cli.mjs notices` and committing the result (CI says so).
 - The Rust list covers every target platform at once (a superset of what any one installer holds). Build-only crates are left out.
 - The SBOM has no dependency graph. If an auditor needs one, switch the SBOM part to option 1 and keep the notices.
+- About 40 crates (mostly `objc2-*`, `ndk-*`, `webview2-com-*`) are published without a licence file. They are listed in their own section of the notices ("Components that ship no licence file") with the licence they name; the text of that licence is not reproduced for them. Revisit before 1.0 if a lawyer wants the standard texts added.
+- The output is sorted by code unit, not by locale, so every machine writes the same file.

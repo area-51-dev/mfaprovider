@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-const LICENCE_FILE = /^(licen[cs]e|copying|notice|unlicense)/i;
+const LICENCE_FILE = /^(licen[cs]e|copying|copyright|notice|unlicense)/i;
 
 export function readLicenceTexts(dir) {
   return readdirSync(dir)
@@ -29,6 +29,7 @@ function componentLine(d) {
 /** The text shipped with the app: every component with its licence, then each distinct licence text once. */
 export function renderNotices(dependencies, readTexts = readLicenceTexts) {
   const components = dependencies.map(componentLine).join("\n");
+  const withoutFile = dependencies.filter((d) => readTexts(d.dir).length === 0).map(componentLine);
   const texts = [...groupByText(dependencies, readTexts)]
     .map(([text, users]) => `Applies to: ${users.join(", ")}\n\n${text}`)
     .join("\n\n----------------------------------------\n\n");
@@ -44,6 +45,11 @@ export function renderNotices(dependencies, readTexts = readLicenceTexts) {
     "Licence texts",
     "-------------",
     texts,
+    "",
+    "Components that ship no licence file",
+    "------------------------------------",
+    "These packages name their licence but include no text of it. The licence they name applies.",
+    withoutFile.join("\n") || "(none)",
     "",
   ].join("\n");
 }

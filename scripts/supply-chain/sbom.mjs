@@ -4,6 +4,15 @@ function purl(d) {
   return `pkg:${d.ecosystem}/${purlName(d.name)}@${d.version}`;
 }
 
+const SPDX_EXPRESSION = /^[A-Za-z0-9.+-]+(?:[\s()]+[A-Za-z0-9.+-]+)*[\s()]*$/;
+
+/** An SPDX expression where it is one, the text as a name where it is not ("SEE LICENSE IN ..."). */
+function licence(text) {
+  const expression = text.replace(/\s*\/\s*/g, " OR ");
+  const isExpression = SPDX_EXPRESSION.test(expression) && !/^(SEE|UNLICENSED)/i.test(expression);
+  return isExpression ? { expression } : { license: { name: text } };
+}
+
 function component(d) {
   return {
     type: "library",
@@ -11,7 +20,7 @@ function component(d) {
     name: d.name,
     version: d.version,
     purl: purl(d),
-    ...(d.license ? { licenses: [{ expression: d.license.replace(/\s*\/\s*/g, " OR ") }] } : {}),
+    ...(d.license ? { licenses: [licence(d.license)] } : {}),
   };
 }
 
