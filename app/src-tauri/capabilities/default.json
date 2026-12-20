@@ -67,6 +67,9 @@
     "allow-sync-rename",
     "allow-sync-open-keeper",
     "allow-sync-target-now",
+    "allow-sync-change-password",
+    "allow-sync-file-fingerprint",
+    "allow-sync-chosen-fingerprint",
     "allow-sync-set-default",
     "allow-set-auto-sync",
     "allow-sync-warnings-seen"

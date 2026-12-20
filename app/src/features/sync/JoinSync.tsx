@@ -6,10 +6,12 @@ import { Label } from "@/components/ui/label";
 import { CredentialName } from "@/features/credentials/CredentialName";
 import { SYNC_PASSWORD_NAME, SYNC_SECRET_NAME } from "@/features/credentials/credential-names";
 import { useApi } from "@/ipc/api-context";
+import type { FileFingerprintView } from "@/ipc/generated/FileFingerprintView";
 import type { SyncJoinPreview } from "@/ipc/generated/SyncJoinPreview";
 
 import { ChooseSyncFile } from "./ChooseSyncFile";
 import { ChosenFile } from "./ChosenFile";
+import { describeFingerprint } from "./FileFingerprint";
 import { Problem } from "./Problem";
 import { runRound, type RoundReport } from "./round-report";
 import { useAttempt } from "./useAttempt";
@@ -109,10 +111,19 @@ function OpenSyncFileForm({
   const api = useApi();
   const [password, setPassword] = useState("");
   const { busy, problem, attempt } = useAttempt();
+  const [seen, setSeen] = useState<FileFingerprintView | null>(null);
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    void attempt(async () => onOpened(await api.syncPreviewJoin(secret, password)));
+    setSeen(null);
+    void attempt(async () => {
+      try {
+        onOpened(await api.syncPreviewJoin(secret, password));
+      } catch (error) {
+        api.syncChosenFingerprint().then(setSeen, () => setSeen(null));
+        throw error;
+      }
+    });
   }
 
   return (
@@ -129,6 +140,15 @@ function OpenSyncFileForm({
         onChange={(event) => setPassword(event.target.value)}
       />
       <Problem text={problem} />
+      {problem && seen && (
+        <p className="text-sm text-muted-foreground" aria-label="File seen by this device">
+          The file this device sees: <strong>{describeFingerprint(seen)}</strong>. On the device
+          that already has this sync, open Sync and press "Show file fingerprint" on its card. If
+          the two differ, this device sees an older or another file: let your cloud app bring the
+          current one, then try again. If they are the same, the password or the secret was typed
+          differently.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy || password === ""}>
           {busy ? "Opening… this takes a few seconds" : "Open the file"}

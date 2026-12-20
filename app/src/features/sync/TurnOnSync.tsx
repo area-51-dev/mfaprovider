@@ -10,6 +10,7 @@ import { ChooseSyncFile } from "./ChooseSyncFile";
 import { ChosenFile } from "./ChosenFile";
 import { NewSyncPasswordForm } from "./NewSyncPasswordForm";
 import { Problem } from "./Problem";
+import { SyncFileWarning } from "./SyncFileWarning";
 import { SyncSecretSheet } from "./SyncSecretSheet";
 import { useAttempt } from "./useAttempt";
 import { useDropPendingSyncOnLeave } from "./useDropPendingSyncOnLeave";
@@ -34,6 +35,7 @@ export function TurnOnSync({
     if (file === null) {
       return (
         <>
+          <SyncFileWarning />
           <p className="text-sm">
             Pick a folder that your cloud app, or another tool, carries to your other devices.
           </p>

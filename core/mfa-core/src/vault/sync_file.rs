@@ -260,6 +260,21 @@ fn parse(file: &[u8]) -> Result<Parsed<'_>, SyncFileError> {
     })
 }
 
+/// A short text that tells sync files with different locks apart, for two people or two
+/// devices to compare by eye: eight hex digits of the header's hash, as `AB12-CD34`. The header
+/// is readable without any key, so this reveals nothing; it is not a security check.
+///
+/// # Errors
+/// [`SyncFileError::NotASyncFile`], [`SyncFileError::Unsupported`] or
+/// [`SyncFileError::InvalidHeader`] if the bytes are no sync file this version can read.
+pub fn file_fingerprint(file: &[u8]) -> Result<String, SyncFileError> {
+    let lock = parse(file)?.header.lock_id();
+    Ok(format!(
+        "{:02X}{:02X}-{:02X}{:02X}",
+        lock[0], lock[1], lock[2], lock[3]
+    ))
+}
+
 /// Argon2id of the password, then bound to the sync secret and sync id with HKDF-SHA-256.
 fn unlock_key(
     password: &str,
@@ -338,6 +353,59 @@ mod tests {
             write!(text, "{byte:02x}").expect("writing to a String cannot fail");
             text
         })
+    }
+
+    #[test]
+    fn the_fingerprint_is_eight_hex_digits_and_the_same_for_the_same_file() {
+        let fingerprint = file_fingerprint(&file()).unwrap();
+        assert_eq!(fingerprint.len(), 9);
+        assert!(
+            fingerprint
+                .chars()
+                .all(|c| c == '-' || c.is_ascii_digit() || ('A'..='F').contains(&c)),
+            "{fingerprint}"
+        );
+        assert_eq!(fingerprint.as_bytes()[4], b'-');
+        assert_eq!(file_fingerprint(&file()).unwrap(), fingerprint);
+    }
+
+    #[test]
+    fn a_new_body_under_the_same_lock_keeps_the_fingerprint() {
+        let sealed_later = header()
+            .seal(&master_key(), 4, &sample_vault(), &mut CountingRng(200))
+            .unwrap();
+        assert_eq!(
+            file_fingerprint(&sealed_later).unwrap(),
+            file_fingerprint(&file()).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_new_password_changes_the_fingerprint() {
+        let relocked = SyncHeader::lock(
+            "another long sync passphrase",
+            &secret(),
+            SYNC_ID,
+            &master_key(),
+            KdfParams::MINIMUM,
+            &mut CountingRng(0),
+        )
+        .unwrap()
+        .seal(&master_key(), 3, &sample_vault(), &mut CountingRng(100))
+        .unwrap();
+        assert_ne!(
+            file_fingerprint(&relocked).unwrap(),
+            file_fingerprint(&file()).unwrap()
+        );
+    }
+
+    #[test]
+    fn what_is_no_sync_file_has_no_fingerprint() {
+        assert_eq!(file_fingerprint(b"hello"), Err(SyncFileError::NotASyncFile));
+        assert_eq!(
+            file_fingerprint(&file()[..60]),
+            Err(SyncFileError::InvalidHeader)
+        );
     }
 
     #[test]

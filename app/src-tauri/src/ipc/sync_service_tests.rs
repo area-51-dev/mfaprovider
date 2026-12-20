@@ -856,3 +856,257 @@ fn a_made_up_target_cannot_be_synced() {
         IpcErrorCode::InvalidInput
     );
 }
+
+const NEW_SYNC_PASSWORD: &str = "amber orchard velvet lantern";
+
+fn change_sync_password(
+    service: &mut TestService,
+    target: &str,
+    device_password: &str,
+    new_password: &str,
+) -> Result<super::dto::SyncRoundView, super::error::IpcError> {
+    super::sync_service::sync_change_password(
+        &Held(std::cell::RefCell::new(service)),
+        target,
+        device_password,
+        new_password,
+        KdfParams::MINIMUM,
+    )
+}
+
+#[test]
+fn a_new_sync_password_locks_the_file_so_that_only_it_joins_a_device() {
+    let (_folder, path) = cloud();
+    let (mut first, mut second) = (device(), device());
+    let secret = turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+
+    assert!(
+        change_sync_password(&mut first.service, &target, PASSWORD, NEW_SYNC_PASSWORD)
+            .unwrap()
+            .wrote
+    );
+
+    second.service.sync_file_chosen(path.clone()).unwrap();
+    assert!(
+        second
+            .service
+            .sync_preview_join(&secret, SYNC_PASSWORD)
+            .is_err(),
+        "the old password no longer opens the file"
+    );
+    second
+        .service
+        .sync_preview_join(&secret, NEW_SYNC_PASSWORD)
+        .unwrap();
+}
+
+#[test]
+fn devices_that_have_joined_carry_on_after_the_change() {
+    let (_folder, path) = cloud();
+    let (mut first, mut second) = (device(), device());
+    let secret = turn_on(&mut first, &path);
+    join(&mut second, &path, &secret);
+    let target = first_target(&mut first);
+    change_sync_password(&mut first.service, &target, PASSWORD, NEW_SYNC_PASSWORD).unwrap();
+
+    second.service.add_entry(totp_request("after")).unwrap();
+    sync_now(&mut second.service).unwrap();
+    sync_now(&mut first.service).unwrap();
+
+    assert_eq!(first.service.list_entries().unwrap().len(), 1);
+}
+
+#[test]
+fn a_wrong_device_password_changes_nothing() {
+    let (_folder, path) = cloud();
+    let mut first = device();
+    turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+    let before = fs::read(&path).unwrap();
+
+    assert_eq!(
+        code(change_sync_password(
+            &mut first.service,
+            &target,
+            "not it",
+            NEW_SYNC_PASSWORD
+        )),
+        IpcErrorCode::WrongPassword
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn a_short_or_weak_new_sync_password_changes_nothing() {
+    let (_folder, path) = cloud();
+    let mut first = device();
+    turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+    let before = fs::read(&path).unwrap();
+
+    assert_eq!(
+        code(change_sync_password(
+            &mut first.service,
+            &target,
+            PASSWORD,
+            "short"
+        )),
+        IpcErrorCode::InvalidInput
+    );
+    assert_eq!(
+        code(change_sync_password(
+            &mut first.service,
+            &target,
+            PASSWORD,
+            "passwordpassword"
+        )),
+        IpcErrorCode::WeakPassword
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn a_refused_change_is_not_noted_as_a_failed_sync() {
+    let (_folder, path) = cloud();
+    let mut first = device();
+    turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+
+    let _ = change_sync_password(&mut first.service, &target, "not it", NEW_SYNC_PASSWORD);
+
+    let history = first.service.history().unwrap();
+    assert!(history.iter().all(|event| !event.text.contains("failed")));
+}
+
+#[test]
+fn changing_needs_a_known_target_and_an_unlocked_vault() {
+    let (_folder, path) = cloud();
+    let mut first = device();
+    turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+
+    assert_eq!(
+        code(change_sync_password(
+            &mut first.service,
+            "made-up",
+            PASSWORD,
+            NEW_SYNC_PASSWORD
+        )),
+        IpcErrorCode::InvalidInput
+    );
+    first.service.lock();
+    assert_eq!(
+        code(change_sync_password(
+            &mut first.service,
+            &target,
+            PASSWORD,
+            NEW_SYNC_PASSWORD
+        )),
+        IpcErrorCode::Locked
+    );
+}
+
+fn fingerprint_of_target(
+    service: &mut TestService,
+    target: &str,
+) -> Result<super::dto::FileFingerprintView, super::error::IpcError> {
+    super::sync_service::sync_file_fingerprint(&Held(std::cell::RefCell::new(service)), target)
+}
+
+fn fingerprint_of_chosen(
+    service: &mut TestService,
+) -> Result<super::dto::FileFingerprintView, super::error::IpcError> {
+    super::sync_service::sync_chosen_fingerprint(&Held(std::cell::RefCell::new(service)))
+}
+
+#[test]
+fn two_devices_with_the_same_file_show_the_same_fingerprint_and_size() {
+    let (_folder, path) = cloud();
+    let (mut first, mut second) = (device(), device());
+    turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+
+    let on_first = fingerprint_of_target(&mut first.service, &target).unwrap();
+    second.service.sync_file_chosen(path.clone()).unwrap();
+    let on_second = fingerprint_of_chosen(&mut second.service).unwrap();
+
+    assert_eq!(on_first.fingerprint, on_second.fingerprint);
+    assert_eq!(on_first.size_bytes, fs::metadata(&path).unwrap().len());
+    assert_eq!(on_first.size_bytes, on_second.size_bytes);
+    assert_eq!(on_first.fingerprint.len(), 9);
+}
+
+#[test]
+fn a_changed_sync_password_shows_in_the_fingerprint_and_ordinary_syncs_do_not() {
+    let (_folder, path) = cloud();
+    let mut first = device();
+    turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+    let before = fingerprint_of_target(&mut first.service, &target).unwrap();
+
+    first.service.add_entry(totp_request("new")).unwrap();
+    sync_now(&mut first.service).unwrap();
+    assert_eq!(
+        fingerprint_of_target(&mut first.service, &target)
+            .unwrap()
+            .fingerprint,
+        before.fingerprint
+    );
+
+    change_sync_password(&mut first.service, &target, PASSWORD, NEW_SYNC_PASSWORD).unwrap();
+    assert_ne!(
+        fingerprint_of_target(&mut first.service, &target)
+            .unwrap()
+            .fingerprint,
+        before.fingerprint
+    );
+}
+
+#[test]
+fn the_fingerprint_says_when_there_is_no_file_or_it_is_no_sync_file() {
+    let (_folder, path) = cloud();
+    let mut first = device();
+    turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+    let mut second = device();
+
+    fs::write(&path, b"somebody's notes").unwrap();
+    assert_eq!(
+        code(fingerprint_of_target(&mut first.service, &target)),
+        IpcErrorCode::SyncFileDamaged
+    );
+    fs::remove_file(&path).unwrap();
+    assert_eq!(
+        code(fingerprint_of_target(&mut first.service, &target)),
+        IpcErrorCode::SyncFileMissing
+    );
+    second.service.sync_file_chosen(path).unwrap();
+    assert_eq!(
+        code(fingerprint_of_chosen(&mut second.service)),
+        IpcErrorCode::SyncFileMissing
+    );
+}
+
+#[test]
+fn the_fingerprint_needs_a_chosen_file_a_known_target_and_an_unlocked_vault() {
+    let (_folder, path) = cloud();
+    let mut first = device();
+    turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+
+    assert!(fingerprint_of_chosen(&mut first.service).is_err());
+    assert_eq!(
+        code(fingerprint_of_target(&mut first.service, "made-up")),
+        IpcErrorCode::InvalidInput
+    );
+    first.service.lock();
+    assert_eq!(
+        code(fingerprint_of_target(&mut first.service, &target)),
+        IpcErrorCode::Locked
+    );
+    assert_eq!(
+        code(fingerprint_of_chosen(&mut first.service)),
+        IpcErrorCode::Locked
+    );
+}

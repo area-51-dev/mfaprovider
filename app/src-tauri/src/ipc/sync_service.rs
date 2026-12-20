@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use mfa_core::vault::{
     Clock, KdfParams, LeaveRecords, PendingJoin, PendingSyncSetup, ProviderConfig, Rng, Storage,
-    SyncError, SyncId, SyncSecret, SyncStatus, SyncStep, Upload,
+    SyncError, SyncId, SyncSecret, SyncStatus, SyncStep, Upload, file_fingerprint,
 };
 use mfa_sync::{
     ProviderError, ProviderRegistry, RoundOutcome, RoundSteps, StorageProvider, drive_round, look,
@@ -15,8 +15,8 @@ use mfa_sync::{
 
 use super::auto_sync::{INTERVAL_CHOICES_MINUTES, SyncHealth};
 use super::dto::{
-    AutoSyncView, RevealedSyncSecret, SyncFailureView, SyncJoinPreview, SyncProblemView,
-    SyncRoundView, SyncStatusView, SyncTargetView,
+    AutoSyncView, FileFingerprintView, RevealedSyncSecret, SyncFailureView, SyncJoinPreview,
+    SyncProblemView, SyncRoundView, SyncStatusView, SyncTargetView,
 };
 use super::error::{IpcError, IpcErrorCode};
 use super::service::VaultService;
@@ -62,7 +62,7 @@ pub fn sync_now<S: Storage, C: Clock + Clone, R: Rng>(
     let mut view = SyncRoundView::from(RoundOutcome::default());
     let mut first_error = None;
     for status in &statuses {
-        let result = sync_target(access, &providers, status.id);
+        let result = sync_target(access, &providers, status.id, None);
         access.with(|service| service.target_ended(status.id, result.as_ref().err()));
         match result {
             Ok(outcome) => combine(&mut view, outcome),
@@ -110,9 +110,92 @@ pub fn sync_target_now<S: Storage, C: Clock + Clone, R: Rng>(
         service.session.sync_provider(target)?;
         Ok::<_, IpcError>(Arc::clone(&service.providers))
     })?;
-    let result = sync_target(access, &providers, target);
+    let result = sync_target(access, &providers, target, None);
     access.with(|service| service.target_ended(target, result.as_ref().err()));
     result.map(SyncRoundView::from)
+}
+
+/// Locks the sync file of one target with a new sync password, for someone who has lost the
+/// old one: a joined device holds the master key and the sync secret, so the old password is
+/// not needed (ADR-0018). The device password is asked again (ADR-0020). A refused change (a
+/// wrong device password, a weak new password) is the person's to read in the form; it is not
+/// a failed sync and is not noted as one.
+///
+/// # Errors
+/// The vault is locked, the target is unknown, the device password is wrong, the new password
+/// is too short or too weak, or the file cannot be read or written.
+pub fn sync_change_password<S: Storage, C: Clock + Clone, R: Rng>(
+    access: &impl ServiceAccess<S, C, R>,
+    target: &str,
+    device_password: &str,
+    new_password: &str,
+    kdf: KdfParams,
+) -> Result<SyncRoundView, IpcError> {
+    let target = parse_target(target)?;
+    let providers = access.with(|service| {
+        service.require_unlocked()?;
+        service.session.sync_provider(target)?;
+        Ok::<_, IpcError>(Arc::clone(&service.providers))
+    })?;
+    let lock = NewLock {
+        device_password,
+        new_password,
+        kdf,
+    };
+    let outcome = sync_target(access, &providers, target, Some(lock))?;
+    access.with(|service| service.target_ended(target, None));
+    Ok(SyncRoundView::from(outcome))
+}
+
+/// The fingerprint and size of the file of one target, read from where it is. Two devices that
+/// see the same file show the same fingerprint, so a device that cannot use a changed sync
+/// password can tell whether it sees the file that was changed. The service is not held
+/// during the read.
+///
+/// # Errors
+/// The vault is locked, the target is unknown, or its file is missing, unreadable or no sync file.
+pub fn sync_file_fingerprint<S: Storage, C: Clock + Clone, R: Rng>(
+    access: &impl ServiceAccess<S, C, R>,
+    target: &str,
+) -> Result<FileFingerprintView, IpcError> {
+    let target = parse_target(target)?;
+    let (config, providers) = access.with(|service| {
+        service.require_unlocked()?;
+        Ok::<_, IpcError>((
+            service.session.sync_provider(target)?,
+            Arc::clone(&service.providers),
+        ))
+    })?;
+    fingerprint_of(&providers, &config)
+}
+
+/// As [`sync_file_fingerprint`], for the file chosen for joining, whether or not joining it
+/// worked.
+///
+/// # Errors
+/// The vault is locked, no file was chosen, or it is missing, unreadable or no sync file.
+pub fn sync_chosen_fingerprint<S: Storage, C: Clock + Clone, R: Rng>(
+    access: &impl ServiceAccess<S, C, R>,
+) -> Result<FileFingerprintView, IpcError> {
+    let (config, providers) = access.with(|service| {
+        service.require_unlocked()?;
+        Ok::<_, IpcError>((service.chosen_file()?, Arc::clone(&service.providers)))
+    })?;
+    fingerprint_of(&providers, &config)
+}
+
+fn fingerprint_of(
+    providers: &ProviderRegistry,
+    config: &ProviderConfig,
+) -> Result<FileFingerprintView, IpcError> {
+    let found = providers
+        .open(config)?
+        .read()?
+        .ok_or(IpcError::new(IpcErrorCode::SyncFileMissing))?;
+    Ok(FileFingerprintView {
+        fingerprint: file_fingerprint(&found.bytes).map_err(SyncError::File)?,
+        size_bytes: u64::try_from(found.bytes.len()).unwrap_or(u64::MAX),
+    })
 }
 
 /// Whether the file of one target holds changes this device has not merged. Nothing is
@@ -143,12 +226,14 @@ fn sync_target<S: Storage, C: Clock + Clone, R: Rng>(
     access: &impl ServiceAccess<S, C, R>,
     providers: &ProviderRegistry,
     target: SyncId,
+    lock: Option<NewLock<'_>>,
 ) -> Result<RoundOutcome, IpcError> {
     let config = access.with(|service| service.session.sync_provider(target))?;
     let mut provider = providers.open(&config)?;
     let mut steps = SharedSteps {
         access,
         target,
+        lock,
         vault: PhantomData,
     };
     Ok(drive_round(&mut provider, &mut steps)?)
@@ -157,10 +242,19 @@ fn sync_target<S: Storage, C: Clock + Clone, R: Rng>(
 /// Names the service types a [`SharedSteps`] is for, without holding any.
 type Of<S, C, R> = PhantomData<fn() -> (S, C, R)>;
 
+/// What a round that changes the sync password needs besides the file.
+#[derive(Clone, Copy)]
+struct NewLock<'a> {
+    device_password: &'a str,
+    new_password: &'a str,
+    kdf: KdfParams,
+}
+
 /// The vault's side of a round, each call holding the service only for its own length.
 struct SharedSteps<'a, A, S, C, R> {
     access: &'a A,
     target: SyncId,
+    lock: Option<NewLock<'a>>,
     vault: Of<S, C, R>,
 }
 
@@ -172,8 +266,16 @@ where
     R: Rng,
 {
     fn merge(&mut self, file: &[u8]) -> Result<SyncStep, SyncError> {
-        self.access
-            .with(|service| service.session.sync(self.target, file))
+        self.access.with(|service| match self.lock {
+            None => service.session.sync(self.target, file),
+            Some(lock) => service.session.change_sync_password(
+                self.target,
+                lock.device_password,
+                file,
+                lock.new_password,
+                lock.kdf,
+            ),
+        })
     }
 
     fn record(&mut self, upload: &Upload) -> Result<(), SyncError> {

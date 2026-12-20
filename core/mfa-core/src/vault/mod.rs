@@ -45,8 +45,8 @@ pub use session::{
 };
 pub use storage::{MemoryStorage, Storage, StorageError};
 pub use sync_file::{
-    open_with_master_key, open_with_password, MasterKey, OpenedSyncFile, SyncFileError, SyncHeader,
-    SyncId, MAX_SYNC_FILE_LENGTH, SYNC_ID_LENGTH,
+    file_fingerprint, open_with_master_key, open_with_password, MasterKey, OpenedSyncFile,
+    SyncFileError, SyncHeader, SyncId, MAX_SYNC_FILE_LENGTH, SYNC_ID_LENGTH,
 };
 pub use sync_secret::{SyncSecret, SyncSecretError, SYNC_SECRET_LENGTH};
 pub use sync_state::{ProviderConfig, SyncState};

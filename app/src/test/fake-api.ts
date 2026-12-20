@@ -95,7 +95,16 @@ export function fakeApi(overrides: Partial<VaultApi> = {}): VaultApi {
     deviceCode: vi.fn().mockResolvedValue(null),
     syncRevealSecret: vi.fn().mockResolvedValue({ sync_secret_text: "", qr_svg: null }),
     syncTurnOff: resolved(),
+    syncChangePassword: vi.fn().mockResolvedValue({
+      wrote: true,
+      local_changed: false,
+      older_than_seen: false,
+      old_password_returned: false,
+      failed: [],
+    }),
     syncRename: resolved(),
+    syncFileFingerprint: vi.fn().mockResolvedValue({ fingerprint: "AB12-CD34", size_bytes: 12457 }),
+    syncChosenFingerprint: vi.fn().mockResolvedValue({ fingerprint: "AB12-CD34", size_bytes: 12457 }),
     syncOpenKeeper: resolved(),
     syncTargetNow: vi.fn().mockResolvedValue({
       wrote: false,

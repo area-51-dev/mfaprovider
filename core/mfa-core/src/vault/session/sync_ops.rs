@@ -466,12 +466,20 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         if seen >= upload.revision && upload.password_change.is_none() {
             return Ok(());
         }
+        let now = self.clock.unix_ms();
         self.change_for_sync(|data| {
-            if let Some(sync) = data.sync_state_mut(upload.target) {
-                sync.highest_revision = seen.max(upload.revision);
-                if let Some(change) = &upload.password_change {
-                    sync.password_change = Some(change.clone());
-                }
+            let Some(sync) = data.sync_state_mut(upload.target) else {
+                return;
+            };
+            sync.highest_revision = seen.max(upload.revision);
+            if let Some(change) = &upload.password_change {
+                sync.password_change = Some(change.clone());
+                let name = sync.name.clone();
+                data.note(
+                    now,
+                    EventKind::Sync,
+                    format!("Changed the sync password of {name}"),
+                );
             }
         })
     }

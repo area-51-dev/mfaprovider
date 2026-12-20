@@ -139,6 +139,16 @@ impl From<JoinPreview> for SyncJoinPreview {
     }
 }
 
+/// What identifies the sync file a device sees, for comparing two devices. Not a secret.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct FileFingerprintView {
+    /// Eight hex digits of the file's header, as `AB12-CD34`.
+    pub fingerprint: String,
+    #[ts(type = "number")]
+    pub size_bytes: u64,
+}
+
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 // Four independent facts about one round, as in `RoundOutcome`.

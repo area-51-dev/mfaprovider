@@ -92,6 +92,17 @@ describe("turning sync on", () => {
     await click(user, "Continue");
   }
 
+  it("warns about the sync file before anything is chosen, as a warning", async () => {
+    const { user } = open();
+    await click(user, "Turn on sync…");
+
+    const warning = await screen.findByLabelText("About the sync file");
+    expect(warning).toHaveTextContent("guesses");
+    expect(warning).toHaveTextContent("recovery sheet");
+    expect(warning).toHaveTextContent("old copies");
+    expect(warning).toHaveClass("border-(--notice-warning)");
+  });
+
   it("chooses a new file, then asks for a password under its own name", async () => {
     const { api } = await toPassword();
 
@@ -306,6 +317,34 @@ describe("joining", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows which file this device sees when the file will not open, to compare with another device", async () => {
+    const { api, user } = await toSecret({
+      syncPreviewJoin: vi.fn().mockRejectedValue(refusal("sync_cannot_open")),
+      syncChosenFingerprint: vi
+        .fn()
+        .mockResolvedValue({ fingerprint: "9F3A-0C11", size_bytes: 12457 }),
+    });
+
+    await enter(user);
+
+    const seen = await screen.findByLabelText("File seen by this device");
+    expect(seen).toHaveTextContent("9F3A-0C11, 12,457 bytes");
+    expect(seen).toHaveTextContent("Show file fingerprint");
+    expect(api.syncChosenFingerprint).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not make a second error out of a fingerprint that cannot be read", async () => {
+    const { user } = await toSecret({
+      syncPreviewJoin: vi.fn().mockRejectedValue(refusal("sync_file_missing")),
+      syncChosenFingerprint: vi.fn().mockRejectedValue(refusal("sync_file_missing")),
+    });
+
+    await enter(user);
+
+    expect(await screen.findAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByLabelText("File seen by this device")).not.toBeInTheDocument();
+  });
+
   it("lets the secret be typed again after a refusal", async () => {
     const { user } = await toSecret({
       syncPreviewJoin: vi.fn().mockRejectedValue(refusal("sync_cannot_open")),
@@ -385,6 +424,103 @@ describe("sync turned on", () => {
     expect(syncRevealSecret).toHaveBeenCalledWith("t1", "device pw");
     act(() => void vi.advanceTimersByTime(SECRET_VISIBLE_MS));
     expect(screen.queryByText(SECRET)).not.toBeInTheDocument();
+  });
+
+  describe("changing the sync password", () => {
+    const NEW_PASSPHRASE = "a brand new sync passphrase";
+
+    async function fillNewPassword(user: User, password = NEW_PASSPHRASE, again = password) {
+      await user.type(await screen.findByLabelText("New sync password"), password);
+      await user.type(screen.getByLabelText("Repeat new sync password"), again);
+      await click(user, "Continue");
+    }
+
+    it("needs the new password twice and then the device password, and not the old password", async () => {
+      const { api, user } = open({ syncStatus: vi.fn().mockResolvedValue(ON) });
+
+      await click(user, "Change the sync password of Sync");
+      expect(screen.getByText(/old password is not needed/)).toBeInTheDocument();
+      expect(screen.queryByLabelText(/old sync password/i)).not.toBeInTheDocument();
+      await fillNewPassword(user);
+      expect(api.syncChangePassword).not.toHaveBeenCalled();
+      await user.type(screen.getByLabelText("Device password"), "device pw{enter}");
+
+      expect(api.syncChangePassword).toHaveBeenCalledWith("t1", "device pw", NEW_PASSPHRASE);
+      expect(await screen.findByRole("status")).toHaveTextContent("The sync password was changed");
+    });
+
+    it("refuses a password that is too short or typed differently, before asking for anything", async () => {
+      const { api, user } = open({ syncStatus: vi.fn().mockResolvedValue(ON) });
+
+      await click(user, "Change the sync password of Sync");
+      await fillNewPassword(user, "short", "short");
+      expect(await screen.findByRole("alert")).toHaveTextContent("at least");
+      await user.clear(screen.getByLabelText("New sync password"));
+      await user.clear(screen.getByLabelText("Repeat new sync password"));
+      await fillNewPassword(user, NEW_PASSPHRASE, "something else entirely");
+      expect(await screen.findByRole("alert")).toHaveTextContent("do not match");
+      expect(screen.queryByLabelText("Device password")).not.toBeInTheDocument();
+      expect(api.syncChangePassword).not.toHaveBeenCalled();
+    });
+
+    it("says why the change was refused and lets the device password be tried again", async () => {
+      const syncChangePassword = vi
+        .fn()
+        .mockRejectedValueOnce(refusal("wrong_password"))
+        .mockResolvedValue(outcome({ wrote: true }));
+      const { user } = open({ syncStatus: vi.fn().mockResolvedValue(ON), syncChangePassword });
+
+      await click(user, "Change the sync password of Sync");
+      await fillNewPassword(user);
+      await user.type(screen.getByLabelText("Device password"), "wrong{enter}");
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+
+      await user.type(screen.getByLabelText("Device password"), "right{enter}");
+      expect(await screen.findByRole("status")).toHaveTextContent("The sync password was changed");
+    });
+
+    it("can be given up at either step", async () => {
+      const { api, user } = open({ syncStatus: vi.fn().mockResolvedValue(ON) });
+
+      await click(user, "Change the sync password of Sync");
+      await click(user, "Cancel");
+      expect(screen.getByRole("button", { name: "Change the sync password of Sync" })).toBeInTheDocument();
+      await click(user, "Change the sync password of Sync");
+      await fillNewPassword(user);
+      await click(user, "Cancel");
+      expect(screen.getByRole("button", { name: "Change the sync password of Sync" })).toBeInTheDocument();
+      expect(api.syncChangePassword).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the file fingerprint", () => {
+    it("is shown for a sync on request, with its size, and nothing else is read before", async () => {
+      const syncFileFingerprint = vi
+        .fn()
+        .mockResolvedValue({ fingerprint: "AB12-CD34", size_bytes: 12457 });
+      const { user } = open({ syncStatus: vi.fn().mockResolvedValue(ON), syncFileFingerprint });
+
+      await screen.findByText(FILE);
+      expect(syncFileFingerprint).not.toHaveBeenCalled();
+      await click(user, "Show the file fingerprint of Sync");
+
+      expect(await screen.findByLabelText("File fingerprint of Sync")).toHaveTextContent(
+        "AB12-CD34, 12,457 bytes",
+      );
+      expect(syncFileFingerprint).toHaveBeenCalledWith("t1");
+    });
+
+    it("says why it cannot be shown when the file is not there", async () => {
+      const { user } = open({
+        syncStatus: vi.fn().mockResolvedValue(ON),
+        syncFileFingerprint: vi.fn().mockRejectedValue(refusal("sync_file_missing")),
+      });
+
+      await click(user, "Show the file fingerprint of Sync");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("not where it was expected");
+      expect(screen.queryByLabelText("File fingerprint of Sync")).not.toBeInTheDocument();
+    });
   });
 
   it("turns sync off only with the device password, saying what stays", async () => {

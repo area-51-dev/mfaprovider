@@ -14,9 +14,10 @@ use super::biometric_service;
 use super::device_settings::FileSettings;
 use super::dto::{
     BiometricStatus, DraftEditsRequest, DraftView, DuplicateView, EntryChangesRequest, EntryView,
-    ImportChoice, ImportFormatView, ImportPreview, ImportResult, NewEntryRequest, OtpTypeView,
-    PasswordChangeView, PasswordStrengthView, RevealedSecret, RevealedSyncSecret, SyncFilePurpose,
-    SyncJoinPreview, SyncRoundView, SyncStatusView, VaultStatus,
+    FileFingerprintView, ImportChoice, ImportFormatView, ImportPreview, ImportResult,
+    NewEntryRequest, OtpTypeView, PasswordChangeView, PasswordStrengthView, RevealedSecret,
+    RevealedSyncSecret, SyncFilePurpose, SyncJoinPreview, SyncRoundView, SyncStatusView,
+    VaultStatus,
 };
 use super::error::{IpcError, IpcErrorCode};
 use super::folder_service::{
@@ -548,6 +549,39 @@ pub async fn sync_target_now(
     target: String,
 ) -> Result<SyncRoundView, IpcError> {
     sync_service::sync_target_now(&*state, &target)
+}
+
+#[tauri::command]
+pub async fn sync_change_password(
+    state: State<'_, AppState>,
+    target: String,
+    device_password: String,
+    new_password: String,
+) -> Result<SyncRoundView, IpcError> {
+    let device_password = Zeroizing::new(device_password);
+    let new_password = Zeroizing::new(new_password);
+    sync_service::sync_change_password(
+        &*state,
+        &target,
+        &device_password,
+        &new_password,
+        tuned_kdf_params(),
+    )
+}
+
+#[tauri::command]
+pub async fn sync_file_fingerprint(
+    state: State<'_, AppState>,
+    target: String,
+) -> Result<FileFingerprintView, IpcError> {
+    sync_service::sync_file_fingerprint(&*state, &target)
+}
+
+#[tauri::command]
+pub async fn sync_chosen_fingerprint(
+    state: State<'_, AppState>,
+) -> Result<FileFingerprintView, IpcError> {
+    sync_service::sync_chosen_fingerprint(&*state)
 }
 
 #[tauri::command]

@@ -1,6 +1,6 @@
 # Sync: how your accounts get to your other devices
 
-> **Status: working, lightly tested, not security-reviewed.** The app can turn sync on, join, sync by itself and on request, show the sync secret and turn sync off, on computers and Android phones, with several sync files (targets) per device. It has been tried between a Windows PC and one Android phone with files in OneDrive and Google Drive, and has had little real-world use beyond that. **Not built yet:** syncing while the vault is locked or the app is in the background (by design, see below), changing the sync password, a new master key, repairing or moving the file, scanning the secret as a QR code, and finding conflicted copies of the file (OneDrive can make one, see Limits). Sections below that need these say so. The design ([ADR-0018](adr/0018-sync-keys-secrets-and-merge-rules.md)) and the [file format](specs/sync-format-v1.md) are accepted; nothing here has had a security review.
+> **Status: working, lightly tested, not security-reviewed.** The app can turn sync on, join, sync by itself and on request, show the sync secret and turn sync off, on computers and Android phones, with several sync files (targets) per device. It has been tried between a Windows PC and one Android phone with files in OneDrive and Google Drive, and has had little real-world use beyond that. **Not built yet:** syncing while the vault is locked or the app is in the background (by design, see below), a new master key, repairing or moving the file, scanning the secret as a QR code, and finding conflicted copies of the file (OneDrive can make one, see Limits). Sections below that need these say so. The design ([ADR-0018](adr/0018-sync-keys-secrets-and-merge-rules.md)) and the [file format](specs/sync-format-v1.md) are accepted; nothing here has had a security review.
 
 Add an account on one device and it appears on the others. There is no mfa-provider server: your devices share one **encrypted file** that you place where your own cloud app (or Syncthing, or similar) carries it between them. Sync is off until you turn it on.
 
@@ -83,6 +83,7 @@ An icon beside **Lock** appears while sync is on and either automatic sync is of
 - **Phone:** with automatic sync on, pull the account list down from the top to run a round now, like refreshing a page.
 - **Sync screen:** every sync target has its own card: when it last worked, or what has gone wrong since when, and its own **Sync now**. One unreachable target does not hold up the others.
 - **Which app keeps the file:** where the app can tell, the card names the cloud app that carries the sync file and offers to open it (for example **Open OneDrive**). A sync only moves the file as far as that app; getting it to the cloud, and to your other device, is the cloud app's job and can take a while ([ADR-0041](adr/0041-say-who-keeps-the-sync-file.md)).
+- **File fingerprint:** **Show file fingerprint** on a card reads the sync file and shows eight hex digits (like `AB12-CD34`) and its size. It is made from the file's header, which anyone can read, so it reveals nothing; it only tells files apart. Use it when another device cannot open a sync after the sync password was changed: a join that fails shows the fingerprint of the file *that* device sees. The same fingerprint on both means the same file (then the password or the secret was typed differently); different fingerprints mean the other device sees an older or another file, for example because your cloud app has not carried the new one yet.
 - **Icon beside Lock:** its colour and symbol follow the same states everywhere (working, warning, problem, off, waiting).
 
 ### Several sync files: work and private apart
@@ -100,7 +101,7 @@ An icon beside **Lock** appears while sync is on and either automatic sync is of
 It is your own record of the sync secret. The app shows the secret as text and as a QR code but cannot print or save it yet, so write it down. It holds **no password**. Keep it offline, away from the sync password, like a spare key. **If you lose all your joined devices and the sheet, nobody can open the sync file**, not even with the right password.
 
 ### Changes that ask for the device password
-*Of these, the app so far offers showing the secret and turning sync off, for one target at a time. Turning sync off does not delete the file.*
+*Of these, the app so far offers showing the secret, changing the sync password and turning sync off, for one target at a time. Turning sync off does not delete the file.*
 
 Showing the sync secret, changing the sync password, creating a new master key, repairing the sync file, moving it and turning sync off ask for your **device password** again ([ADR-0020](adr/0020-device-password-before-changing-sync.md), [ADR-0025](adr/0025-device-password-before-moving-the-sync-file.md)). A fingerprint does not replace it. A repair is offered only for a missing or damaged file and asks for the sync password twice, because a broken file offers nothing to check it against.
 
@@ -155,6 +156,8 @@ They need the sync secret **and** the sync password. The secret is 128 random bi
 | File, secret and password | Yes |
 | A joined device whose vault they can open | Yes |
 
+Before a sync is added, the app says this in a warning: the file leaves your device, a cloud provider may keep every version of it for years, and a copy can be guessed at offline without limit. So choose a long passphrase you use nowhere else, keep the recovery sheet away from the cloud that holds the file, and remember that changing the password does not change old copies the provider kept.
+
 ### If someone can change the file
 *The app cannot yet repair the file or change the sync password.*
 
@@ -165,12 +168,14 @@ They can delete it, damage it or put back an old version. They cannot read it or
 - A device writing from an old copy can bring an old sync password back. After you change the password, the device you changed it on warns you if that happens before it has read the new one from the file again; change the password once more to put it right. Once it has read the new one it stops watching, and your other devices do not give this warning.
 
 ### Changing the password or the master key
-*Neither is in the app yet.*
+*Changing the password is in the app; a new master key is not yet.*
+
+**Change sync password…** is on each sync's card. It asks for the new password twice and then your device password. **The old sync password is not needed**, so it also works when you have lost it: a device that has joined keeps the master key and the sync secret in its encrypted vault and simply locks them again with the new password. Do it from any device that has joined. Other joined devices carry on without doing anything; a device that joins later uses the new password. The History notes the change (never the password). If an older copy of the file with the old lock comes back from your cloud app, the device warns you ([ADR-0019](adr/0019-sync-storage-providers.md)).
 
 | You want to | Use | Effect |
 |---|---|---|
-| Change the password as routine | **Change sync password** | Other joined devices carry on |
-| React to a leak or a lost device | **Create a new master key** | New secret, new file location; every other device joins again |
+| Change the password as routine, or when you have lost it | **Change sync password…** (in the app) | Other joined devices carry on |
+| React to a leak or a lost device | **Create a new master key** (not in the app yet) | New secret, new file location; every other device joins again |
 
 Changing only the password is **not** enough after a leak: cloud services keep old versions, and the old password with the secret opens an old version and reveals the same master key.
 

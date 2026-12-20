@@ -6,6 +6,7 @@ import type { BiometricStatus } from "./generated/BiometricStatus";
 import type { DraftEditsRequest } from "./generated/DraftEditsRequest";
 import type { DraftView } from "./generated/DraftView";
 import type { DuplicateView } from "./generated/DuplicateView";
+import type { FileFingerprintView } from "./generated/FileFingerprintView";
 import type { EntryChangesRequest } from "./generated/EntryChangesRequest";
 import type { EntryView } from "./generated/EntryView";
 import type { FolderChangesRequest } from "./generated/FolderChangesRequest";
@@ -119,6 +120,14 @@ export const ipc = {
     call<void>("sync_turn_off", { target, devicePassword, keepRecords }),
   syncRename: (target: string, name: string) => call<void>("sync_rename", { target, name }),
   syncTargetNow: (target: string) => call<SyncRoundView>("sync_target_now", { target }),
+  /** Locks the target's file with a new sync password; the old one is not needed. */
+  syncChangePassword: (target: string, devicePassword: string, newPassword: string) =>
+    call<SyncRoundView>("sync_change_password", { target, devicePassword, newPassword }),
+  /** What identifies the sync file of a target, to compare with what another device sees. */
+  syncFileFingerprint: (target: string) =>
+    call<FileFingerprintView>("sync_file_fingerprint", { target }),
+  /** The same for the file chosen for joining, also after a join that failed. */
+  syncChosenFingerprint: () => call<FileFingerprintView>("sync_chosen_fingerprint"),
   syncOpenKeeper: (target: string) => call<void>("sync_open_keeper", { target }),
   syncSetDefault: (target: string) => call<void>("sync_set_default", { target }),
   setAutoSync: (enabled: boolean, intervalMinutes: number) =>

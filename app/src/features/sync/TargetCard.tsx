@@ -6,7 +6,9 @@ import { useApi } from "@/ipc/api-context";
 import { describeError } from "@/ipc/error-message";
 import type { SyncTargetView } from "@/ipc/generated/SyncTargetView";
 
+import { ChangeSyncPassword } from "./ChangeSyncPassword";
 import { ChosenFile } from "./ChosenFile";
+import { FileFingerprint } from "./FileFingerprint";
 import { STATE_COLOR, STATE_ICON, targetAttention } from "./auto-status";
 import { KeeperNote } from "./KeeperNote";
 import { Problem } from "./Problem";
@@ -90,6 +92,8 @@ export function TargetCard({
         </Button>
       )}
       <ShowSyncSecret target={target} />
+      <ChangeSyncPassword target={target} onChanged={onChanged} />
+      <FileFingerprint target={target} />
       <TurnOffSync target={target} onTurnedOff={onChanged} />
     </section>
   );

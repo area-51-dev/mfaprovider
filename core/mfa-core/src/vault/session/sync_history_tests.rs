@@ -163,3 +163,40 @@ fn a_failure_for_an_unknown_target_is_refused() {
         Err(SyncError::NotEnabled)
     );
 }
+
+#[test]
+fn a_new_sync_password_is_noted_by_the_name_of_the_sync_and_never_shows_a_password() {
+    let mut pair = pair();
+    let new_password = "the new long passphrase";
+    let step = pair
+        .first
+        .session
+        .change_sync_password_only(&pair.first.password, &pair.cloud, new_password, kdf())
+        .unwrap();
+    pair.first.write(&mut pair.cloud, step.upload);
+
+    let event = pair.first.last_event();
+    assert_eq!(event.kind, EventKind::Sync);
+    assert_eq!(event.text, "Changed the sync password of Sync");
+    assert_eq!(event.lines, Vec::<String>::new());
+    assert!(!format!("{event:?}").contains(new_password));
+}
+
+#[test]
+fn an_ordinary_upload_does_not_claim_a_password_change() {
+    let mut pair = pair();
+    pair.first.add("d");
+    pair.first.sync(&mut pair.cloud);
+
+    let texts: Vec<_> = pair
+        .first
+        .session
+        .data()
+        .unwrap()
+        .history
+        .events()
+        .iter()
+        .map(|event| event.text.clone())
+        .collect();
+    assert!(texts.iter().all(|text| !text.contains("sync password")));
+}

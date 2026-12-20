@@ -11,10 +11,22 @@ import { newSyncPasswordProblem } from "@/features/session/password-rules";
 import { Problem } from "./Problem";
 import { useAttempt } from "./useAttempt";
 
+const TURN_ON_INTRO =
+  "Choose a sync password: a long passphrase you use nowhere else. Another device needs it to " +
+  "join, together with a secret the app makes next. Aim for \"Strong\".";
+
 export function NewSyncPasswordForm({
   onSubmit,
+  onCancel,
+  intro = TURN_ON_INTRO,
+  passwordLabel = "Sync password",
+  repeatLabel = "Repeat sync password",
 }: {
   onSubmit: (password: string) => Promise<void>;
+  onCancel?: () => void;
+  intro?: string;
+  passwordLabel?: string;
+  repeatLabel?: string;
 }) {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -31,12 +43,9 @@ export function NewSyncPasswordForm({
 
   return (
     <form className="flex flex-col gap-2" onSubmit={submit}>
-      <p className="text-sm text-muted-foreground">
-        Choose a sync password: a long passphrase you use nowhere else. Another device needs it to
-        join, together with a secret the app makes next. Aim for "Strong".
-      </p>
+      <p className="text-sm text-muted-foreground">{intro}</p>
       <CredentialName name={SYNC_PASSWORD_NAME} />
-      <Label htmlFor="sync-password">Sync password</Label>
+      <Label htmlFor="sync-password">{passwordLabel}</Label>
       <PasswordInput
         id="sync-password"
         name="sync-password"
@@ -47,7 +56,7 @@ export function NewSyncPasswordForm({
         onChange={(event) => setPassword(event.target.value)}
       />
       <PasswordStrengthMeter password={password} />
-      <Label htmlFor="repeat-sync-password">Repeat sync password</Label>
+      <Label htmlFor="repeat-sync-password">{repeatLabel}</Label>
       <PasswordInput
         id="repeat-sync-password"
         name="repeat-sync-password"
@@ -57,9 +66,16 @@ export function NewSyncPasswordForm({
         onChange={(event) => setConfirmation(event.target.value)}
       />
       <Problem text={problem} />
-      <Button type="submit" className="self-start" disabled={busy || password === ""}>
-        {busy ? "Preparing… this takes a few seconds" : "Continue"}
-      </Button>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={busy || password === ""}>
+          {busy ? "Preparing… this takes a few seconds" : "Continue"}
+        </Button>
+        {onCancel && (
+          <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+      </div>
     </form>
   );
 }
