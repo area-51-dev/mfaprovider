@@ -200,3 +200,18 @@ fn an_ordinary_upload_does_not_claim_a_password_change() {
         .collect();
     assert!(texts.iter().all(|text| !text.contains("sync password")));
 }
+
+#[test]
+fn reconnecting_to_a_file_is_noted() {
+    let mut pair = pair();
+    let target = pair.first.session.only();
+
+    pair.first
+        .session
+        .reconnect(target, &pair.first.password, at(THERE), &pair.cloud)
+        .unwrap();
+
+    let event = pair.first.last_event();
+    assert_eq!(event.kind, EventKind::Sync);
+    assert_eq!(event.text, "Reconnected Sync to a sync file");
+}

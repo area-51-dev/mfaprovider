@@ -123,6 +123,9 @@ export const ipc = {
   /** Locks the target's file with a new sync password; the old one is not needed. */
   syncChangePassword: (target: string, devicePassword: string, newPassword: string) =>
     call<SyncRoundView>("sync_change_password", { target, devicePassword, newPassword }),
+  /** Points the target at the file chosen with chooseSyncFile, when its own file was lost. */
+  syncReconnect: (target: string, devicePassword: string) =>
+    call<void>("sync_reconnect", { target, devicePassword }),
   /** What identifies the sync file of a target, to compare with what another device sees. */
   syncFileFingerprint: (target: string) =>
     call<FileFingerprintView>("sync_file_fingerprint", { target }),

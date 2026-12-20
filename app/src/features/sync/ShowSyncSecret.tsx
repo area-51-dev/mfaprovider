@@ -10,40 +10,34 @@ import { SyncSecretSheet } from "./SyncSecretSheet";
 
 export const SECRET_VISIBLE_MS = 60_000;
 
-type Phase = { kind: "hidden" } | { kind: "asking" } | { kind: "shown"; secret: RevealedSyncSecret };
+type Phase = { kind: "asking" } | { kind: "shown"; secret: RevealedSyncSecret };
 
 /** Shows a sync target's secret again, for another device or a new recovery sheet. */
-export function ShowSyncSecret({ target }: { target: SyncTargetView }) {
+export function ShowSyncSecret({
+  target,
+  onClose,
+}: {
+  target: SyncTargetView;
+  onClose: () => void;
+}) {
   const api = useApi();
-  const [phase, setPhase] = useState<Phase>({ kind: "hidden" });
-  const hide = () => setPhase({ kind: "hidden" });
+  const [phase, setPhase] = useState<Phase>({ kind: "asking" });
 
   const shown = phase.kind === "shown";
   useEffect(() => {
     if (!shown) {
       return;
     }
-    const timer = setTimeout(() => setPhase({ kind: "hidden" }), SECRET_VISIBLE_MS);
+    const timer = setTimeout(onClose, SECRET_VISIBLE_MS);
     return () => clearTimeout(timer);
-  }, [shown]);
+  }, [shown, onClose]);
 
   switch (phase.kind) {
-    case "hidden":
-      return (
-        <Button
-          variant="outline"
-          className="self-start"
-          aria-label={`Show the sync secret of ${target.name}`}
-          onClick={() => setPhase({ kind: "asking" })}
-        >
-          Show sync secret…
-        </Button>
-      );
     case "asking":
       return (
         <DevicePasswordForm
           action="Show"
-          onCancel={hide}
+          onCancel={onClose}
           onSubmit={async (password) =>
             setPhase({ kind: "shown", secret: await api.syncRevealSecret(target.id, password) })
           }
@@ -54,7 +48,7 @@ export function ShowSyncSecret({ target }: { target: SyncTargetView }) {
         <div className="flex flex-col gap-2">
           <p className="text-sm">The sync secret (hides itself in a minute):</p>
           <SyncSecretSheet secret={phase.secret} />
-          <Button variant="outline" className="self-start" onClick={hide}>
+          <Button variant="outline" className="self-start" onClick={onClose}>
             Hide
           </Button>
         </div>

@@ -882,6 +882,73 @@ fn the_device_stays_unless_the_file_there_opens_with_its_keys() {
     }
 }
 
+#[test]
+fn reconnecting_points_the_device_at_the_chosen_file_and_keeps_the_keys() {
+    let mut pair = pair();
+    let target = pair.first.session.only();
+
+    pair.first
+        .session
+        .reconnect(target, &pair.first.password, at(THERE), &pair.cloud)
+        .unwrap();
+
+    assert_eq!(pair.first.session.provider_only(), Ok(at(THERE)));
+    pair.first.add("after the reconnect");
+    pair.first.sync(&mut pair.cloud);
+    pair.second.sync(&mut pair.cloud);
+    assert!(pair
+        .second
+        .names()
+        .contains(&"after the reconnect".to_owned()));
+}
+
+#[test]
+fn reconnecting_may_choose_the_place_the_device_already_uses() {
+    let mut pair = pair();
+    let target = pair.first.session.only();
+
+    let result = pair
+        .first
+        .session
+        .reconnect(target, &pair.first.password, at(HERE), &pair.cloud);
+
+    assert_eq!(result, Ok(()));
+}
+
+#[test]
+fn reconnecting_asks_for_the_device_password() {
+    let mut pair = pair();
+    let target = pair.first.session.only();
+
+    let refused = pair
+        .first
+        .session
+        .reconnect(target, "not it", at(THERE), &pair.cloud);
+
+    assert_eq!(
+        refused.unwrap_err(),
+        SyncError::Session(SessionError::Vault(VaultError::UnwrapFailed))
+    );
+    assert_eq!(pair.first.session.provider_only(), Ok(at(HERE)));
+}
+
+#[test]
+fn reconnecting_to_another_sync_or_no_sync_file_is_refused() {
+    let mut pair = pair();
+    let target = pair.first.session.only();
+    let mut stranger = device(9, &pair.clock);
+    let (foreign, _) = stranger.turn_on(THERE);
+    for unusable in [foreign.as_slice(), b"not a sync file"] {
+        let refused =
+            pair.first
+                .session
+                .reconnect(target, &pair.first.password, at(THERE), unusable);
+
+        assert!(matches!(refused, Err(SyncError::File(_))));
+        assert_eq!(pair.first.session.provider_only(), Ok(at(HERE)));
+    }
+}
+
 #[path = "sync_targets_tests.rs"]
 mod several_targets;
 

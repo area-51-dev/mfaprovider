@@ -45,6 +45,21 @@ fn device() -> Device {
     }
 }
 
+/// A device whose keys differ from those of every [`device`], as another person's would.
+fn device_with_other_keys() -> Device {
+    let (storage, clock) = (
+        MemoryStorage::new(),
+        TestClock(std::rc::Rc::new(std::cell::Cell::new(0))),
+    );
+    let mut service = TestService::new(storage.clone(), clock.clone(), CountingRng(9));
+    service.create_vault(PASSWORD, KdfParams::MINIMUM).unwrap();
+    Device {
+        service,
+        clock,
+        _vault: storage,
+    }
+}
+
 fn cloud() -> (TempDir, PathBuf) {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("vault.mfasync");
@@ -1107,6 +1122,109 @@ fn the_fingerprint_needs_a_chosen_file_a_known_target_and_an_unlocked_vault() {
     );
     assert_eq!(
         code(fingerprint_of_chosen(&mut first.service)),
+        IpcErrorCode::Locked
+    );
+}
+
+fn reconnect(
+    service: &mut TestService,
+    target: &str,
+    device_password: &str,
+) -> Result<(), super::error::IpcError> {
+    super::sync_service::sync_reconnect(
+        &Held(std::cell::RefCell::new(service)),
+        target,
+        device_password,
+    )
+}
+
+/// The file of the sync, moved by hand to another name, as a cloud app can do.
+fn renamed(folder: &TempDir, path: &Path) -> PathBuf {
+    let restored = folder.path().join("restored.mfasync");
+    fs::rename(path, &restored).unwrap();
+    restored
+}
+
+#[test]
+fn a_device_reconnects_to_the_file_after_it_was_renamed_and_syncs_again() {
+    let (folder, path) = cloud();
+    let mut first = device();
+    turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+    let restored = renamed(&folder, &path);
+    assert!(sync_target_now(&mut first.service, &target).is_err());
+
+    first.service.sync_file_chosen(restored).unwrap();
+    reconnect(&mut first.service, &target, PASSWORD).unwrap();
+
+    let status = first.service.sync_status().unwrap();
+    assert!(status.targets[0].location.contains("restored"));
+    assert!(status.targets[0].problem.is_none());
+    assert!(sync_target_now(&mut first.service, &target).is_ok());
+}
+
+#[test]
+fn reconnecting_asks_for_the_device_password_and_changes_nothing_without_it() {
+    let (folder, path) = cloud();
+    let mut first = device();
+    turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+    let restored = renamed(&folder, &path);
+    first.service.sync_file_chosen(restored).unwrap();
+
+    assert_eq!(
+        code(reconnect(&mut first.service, &target, "not it")),
+        IpcErrorCode::WrongPassword
+    );
+
+    let status = first.service.sync_status().unwrap();
+    assert!(!status.targets[0].location.contains("restored"));
+}
+
+#[test]
+fn reconnecting_to_the_file_of_another_sync_is_refused() {
+    let (_folder, path) = cloud();
+    let (other_folder, other_path) = cloud();
+    let mut first = device();
+    let mut stranger = device_with_other_keys();
+    turn_on(&mut first, &path);
+    turn_on(&mut stranger, &other_path);
+    let target = first_target(&mut first);
+    first.service.sync_file_chosen(other_path).unwrap();
+
+    assert_eq!(
+        code(reconnect(&mut first.service, &target, PASSWORD)),
+        IpcErrorCode::SyncOtherKey
+    );
+    drop(other_folder);
+}
+
+#[test]
+fn reconnecting_needs_a_chosen_file_that_exists_a_known_target_and_an_unlocked_vault() {
+    let (folder, path) = cloud();
+    let mut first = device();
+    turn_on(&mut first, &path);
+    let target = first_target(&mut first);
+
+    assert_eq!(
+        code(reconnect(&mut first.service, &target, PASSWORD)),
+        IpcErrorCode::InvalidInput
+    );
+    first
+        .service
+        .sync_file_chosen(folder.path().join("nothing.mfasync"))
+        .unwrap();
+    assert_eq!(
+        code(reconnect(&mut first.service, &target, PASSWORD)),
+        IpcErrorCode::SyncFileMissing
+    );
+    assert_eq!(
+        code(reconnect(&mut first.service, "made-up", PASSWORD)),
+        IpcErrorCode::InvalidInput
+    );
+    first.service.lock();
+    assert_eq!(
+        code(reconnect(&mut first.service, &target, PASSWORD)),
         IpcErrorCode::Locked
     );
 }

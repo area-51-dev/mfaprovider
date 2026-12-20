@@ -25,3 +25,5 @@ A sync file on OneDrive either reaches the other devices, or the app says why no
 
 ## Next step
 User: in the PC app's Sync screen, read which file each sync points to and its status line. Then decide on the Azure registration; if yes, write the ADR.
+
+- 2026-12-20: The user registered the Azure app (public client, personal and work accounts). Application (client) ID `2147c949-bf63-4cc8-8516-ab7aa4e040c8` (not a secret). Delegated permissions granted in the registration: Files.ReadWrite.AppFolder, Files.ReadWrite.Selected, offline_access, User.Read. Only AppFolder and offline_access are needed; Selected and User.Read can go. Redirect URIs (desktop: loopback; Android: msauth with the signing hash) are still to be added. Next: the ADR for a direct Graph upload.

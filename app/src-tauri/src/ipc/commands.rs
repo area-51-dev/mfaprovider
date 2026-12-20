@@ -570,6 +570,16 @@ pub async fn sync_change_password(
 }
 
 #[tauri::command]
+pub async fn sync_reconnect(
+    state: State<'_, AppState>,
+    target: String,
+    device_password: String,
+) -> Result<(), IpcError> {
+    let device_password = Zeroizing::new(device_password);
+    sync_service::sync_reconnect(&*state, &target, &device_password)
+}
+
+#[tauri::command]
 pub async fn sync_file_fingerprint(
     state: State<'_, AppState>,
     target: String,

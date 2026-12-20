@@ -67,6 +67,7 @@ const COMMANDS: &[&str] = &[
     "sync_open_keeper",
     "sync_target_now",
     "sync_change_password",
+    "sync_reconnect",
     "sync_file_fingerprint",
     "sync_chosen_fingerprint",
     "sync_set_default",

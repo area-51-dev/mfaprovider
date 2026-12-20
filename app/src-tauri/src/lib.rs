@@ -184,6 +184,7 @@ pub fn run() {
             commands::sync_open_keeper,
             commands::sync_target_now,
             commands::sync_change_password,
+            commands::sync_reconnect,
             commands::sync_file_fingerprint,
             commands::sync_chosen_fingerprint,
             commands::sync_set_default,

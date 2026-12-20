@@ -103,6 +103,7 @@ export function fakeApi(overrides: Partial<VaultApi> = {}): VaultApi {
       failed: [],
     }),
     syncRename: resolved(),
+    syncReconnect: resolved(),
     syncFileFingerprint: vi.fn().mockResolvedValue({ fingerprint: "AB12-CD34", size_bytes: 12457 }),
     syncChosenFingerprint: vi.fn().mockResolvedValue({ fingerprint: "AB12-CD34", size_bytes: 12457 }),
     syncOpenKeeper: resolved(),

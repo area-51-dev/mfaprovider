@@ -9,7 +9,6 @@ import { DevicePasswordForm } from "./DevicePasswordForm";
 import { NewSyncPasswordForm } from "./NewSyncPasswordForm";
 
 type Phase =
-  | { kind: "hidden" }
   | { kind: "choosing" }
   | { kind: "confirming"; password: string }
   | { kind: "changed" };
@@ -26,14 +25,15 @@ const INTRO =
  */
 export function ChangeSyncPassword({
   target,
+  onClose,
   onChanged,
 }: {
   target: SyncTargetView;
+  onClose: () => void;
   onChanged: () => void;
 }) {
   const api = useApi();
-  const [phase, setPhase] = useState<Phase>({ kind: "hidden" });
-  const hide = () => setPhase({ kind: "hidden" });
+  const [phase, setPhase] = useState<Phase>({ kind: "choosing" });
 
   switch (phase.kind) {
     case "choosing":
@@ -42,7 +42,7 @@ export function ChangeSyncPassword({
           intro={INTRO}
           passwordLabel="New sync password"
           repeatLabel="Repeat new sync password"
-          onCancel={hide}
+          onCancel={onClose}
           onSubmit={async (password) => setPhase({ kind: "confirming", password })}
         />
       );
@@ -54,7 +54,7 @@ export function ChangeSyncPassword({
           </p>
           <DevicePasswordForm
             action="Change sync password"
-            onCancel={hide}
+            onCancel={onClose}
             onSubmit={async (devicePassword) => {
               await api.syncChangePassword(target.id, devicePassword, phase.password);
               setPhase({ kind: "changed" });
@@ -63,22 +63,15 @@ export function ChangeSyncPassword({
           />
         </div>
       );
-    default:
+    case "changed":
       return (
         <>
-          {phase.kind === "changed" && (
-            <Notice tone="success">
-              The sync password was changed. Devices that have joined carry on; a new device
-              joins with the new password.
-            </Notice>
-          )}
-          <Button
-            variant="outline"
-            className="self-start"
-            aria-label={`Change the sync password of ${target.name}`}
-            onClick={() => setPhase({ kind: "choosing" })}
-          >
-            Change sync password…
+          <Notice tone="success">
+            The sync password was changed. Devices that have joined carry on; a new device joins
+            with the new password.
+          </Notice>
+          <Button variant="outline" className="self-start" onClick={onClose}>
+            Close
           </Button>
         </>
       );

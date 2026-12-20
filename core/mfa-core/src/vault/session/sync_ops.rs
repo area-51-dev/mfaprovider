@@ -518,6 +518,39 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         })
     }
 
+    /// Points this device at a file the person chose, for a target whose file was lost
+    /// (deleted, renamed, or the access to it gone). Unlike a move, the file may be at the
+    /// place the device already uses, and nothing is copied. `found` must open with this
+    /// target's keys: another sync's file, or no sync file, is refused.
+    ///
+    /// # Errors
+    /// A wrong device password, any [`SyncFileError`] if `found` does not open (the device
+    /// stays where it was), [`SyncError::NotEnabled`], locked, or the vault cannot be saved.
+    pub fn reconnect(
+        &mut self,
+        target: SyncId,
+        device_password: &str,
+        provider: ProviderConfig,
+        found: &[u8],
+    ) -> Result<(), SyncError> {
+        self.confirm_for_sync(target, device_password)?;
+        let state = self.sync_state(target)?;
+        open_with_master_key(&state.sync_id, &state.master_key, found)?;
+        let now = self.clock.unix_ms();
+        self.change_for_sync(|data| {
+            let Some(sync) = data.sync_state_mut(target) else {
+                return;
+            };
+            sync.provider = provider;
+            let name = sync.name.clone();
+            data.note(
+                now,
+                EventKind::Sync,
+                format!("Reconnected {name} to a sync file"),
+            );
+        })
+    }
+
     /// Forgets the sync target; the sync file stays where it is. Its records on this device
     /// stay (kept here only) or are removed, as asked.
     ///

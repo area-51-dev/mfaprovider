@@ -147,6 +147,38 @@ pub fn sync_change_password<S: Storage, C: Clock + Clone, R: Rng>(
     Ok(SyncRoundView::from(outcome))
 }
 
+/// Points a target at the file chosen in the app's dialog, for a sync whose file was lost
+/// (deleted, renamed, or the access to it gone). The file must open with this target's keys, so
+/// another sync's file cannot take its place. The device password is asked, as for moving the
+/// file (ADR-0019, ADR-0020). The service is not held while the file is read.
+///
+/// # Errors
+/// The vault is locked, the target is unknown, no file was chosen, it is missing or not this
+/// sync's file, or the device password is wrong.
+pub fn sync_reconnect<S: Storage, C: Clock + Clone, R: Rng>(
+    access: &impl ServiceAccess<S, C, R>,
+    target: &str,
+    device_password: &str,
+) -> Result<(), IpcError> {
+    let target = parse_target(target)?;
+    let (config, providers) = access.with(|service| {
+        service.require_unlocked()?;
+        service.session.sync_provider(target)?;
+        Ok::<_, IpcError>((service.chosen_file()?, Arc::clone(&service.providers)))
+    })?;
+    let found = providers
+        .open(&config)?
+        .read()?
+        .ok_or(IpcError::new(IpcErrorCode::SyncFileMissing))?;
+    access.with(|service| {
+        service
+            .session
+            .reconnect(target, device_password, config, &found.bytes)?;
+        service.target_ended(target, None);
+        Ok(())
+    })
+}
+
 /// The fingerprint and size of the file of one target, read from where it is. Two devices that
 /// see the same file show the same fingerprint, so a device that cannot use a changed sync
 /// password can tell whether it sees the file that was changed. The service is not held

@@ -68,6 +68,7 @@
     "allow-sync-open-keeper",
     "allow-sync-target-now",
     "allow-sync-change-password",
+    "allow-sync-reconnect",
     "allow-sync-file-fingerprint",
     "allow-sync-chosen-fingerprint",
     "allow-sync-set-default",

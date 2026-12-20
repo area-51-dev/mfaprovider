@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
@@ -18,35 +18,30 @@ export function describeFingerprint({ fingerprint, size_bytes }: FileFingerprint
  * that cannot open it: the same fingerprint on both means the same file, a different one means
  * the other device sees an older or another file.
  */
-export function FileFingerprint({ target }: { target: SyncTargetView }) {
+export function FileFingerprint({
+  target,
+  onClose,
+}: {
+  target: SyncTargetView;
+  onClose: () => void;
+}) {
   const api = useApi();
   const [shown, setShown] = useState<FileFingerprintView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
-  async function show() {
-    setBusy(true);
-    setProblem(null);
-    try {
-      setShown(await api.syncFileFingerprint(target.id));
-    } catch (error) {
-      setShown(null);
-      setProblem(describeError(error));
-    }
-    setBusy(false);
-  }
+  useEffect(() => {
+    let current = true;
+    api.syncFileFingerprint(target.id).then(
+      (found) => current && setShown(found),
+      (error) => current && setProblem(describeError(error)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, target.id]);
 
   return (
     <>
-      <Button
-        variant="outline"
-        className="self-start"
-        disabled={busy}
-        aria-label={`Show the file fingerprint of ${target.name}`}
-        onClick={() => void show()}
-      >
-        {busy ? "Reading the file…" : "Show file fingerprint"}
-      </Button>
       {shown && (
         <Notice tone="info" aria-label={`File fingerprint of ${target.name}`}>
           File fingerprint: <strong>{describeFingerprint(shown)}</strong>. A device that cannot
@@ -54,7 +49,11 @@ export function FileFingerprint({ target }: { target: SyncTargetView }) {
           it sees an older or another file.
         </Notice>
       )}
+      {!shown && !problem && <p className="text-sm text-muted-foreground">Reading the file…</p>}
       <Problem text={problem} />
+      <Button variant="outline" className="self-start" onClick={onClose}>
+        Close
+      </Button>
     </>
   );
 }
