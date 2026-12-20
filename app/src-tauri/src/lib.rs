@@ -105,7 +105,7 @@ pub fn run() {
         .on_window_event(lock_when_minimized)
         .setup(|app| {
             let directory = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&directory)?;
+            mfa_storage::create_private_directory(&directory)?;
             app.manage(AppState::new(
                 directory.join("vault.mfa"),
                 biometric_provider(app),
@@ -116,6 +116,8 @@ pub fn run() {
             for window in app.webview_windows().values() {
                 browser_shortcuts::disable(window)?;
                 text_menu::limit_to_editing(window)?;
+                // Screenshots and screen sharing show a black window; a debug build stays visible.
+                window.set_content_protected(!cfg!(debug_assertions))?;
             }
             Ok(())
         })

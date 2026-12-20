@@ -949,6 +949,37 @@ fn reconnecting_to_another_sync_or_no_sync_file_is_refused() {
     }
 }
 
+#[test]
+fn an_older_file_put_back_by_the_provider_does_not_bring_back_what_was_deleted_here() {
+    let mut pair = pair();
+    let older = pair.cloud.clone();
+    let id = pair.first.id_of("b");
+    pair.first.session.delete_entry(id).unwrap();
+    pair.first.sync(&mut pair.cloud);
+
+    pair.cloud = older;
+    pair.first.sync(&mut pair.cloud);
+
+    assert!(!pair.first.names().contains(&"b".to_owned()));
+    pair.second.sync(&mut pair.cloud);
+    assert!(!pair.second.names().contains(&"b".to_owned()));
+}
+
+#[test]
+fn an_older_file_put_back_by_the_provider_does_not_undo_what_was_added_here() {
+    let mut pair = pair();
+    let older = pair.cloud.clone();
+    pair.first.add("kept");
+    pair.first.sync(&mut pair.cloud);
+
+    pair.cloud = older;
+    pair.first.sync(&mut pair.cloud);
+    pair.second.sync(&mut pair.cloud);
+
+    assert!(pair.first.names().contains(&"kept".to_owned()));
+    assert!(pair.second.names().contains(&"kept".to_owned()));
+}
+
 #[path = "sync_targets_tests.rs"]
 mod several_targets;
 

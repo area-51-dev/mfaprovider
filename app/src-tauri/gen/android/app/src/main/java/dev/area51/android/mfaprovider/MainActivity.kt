@@ -1,6 +1,7 @@
 package dev.area51.android.mfaprovider
 
 import android.os.Bundle
+import android.os.Environment
 import android.os.SystemClock
 import android.widget.Toast
 import android.view.WindowManager
@@ -31,6 +32,12 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     keepContentClearOfSystemBars()
+    deleteLeftoverPhotos()
+  }
+
+  /** A photo taken to scan a QR code shows a secret; none is kept once the app starts again. */
+  private fun deleteLeftoverPhotos() {
+    getExternalFilesDir(Environment.DIRECTORY_PICTURES)?.listFiles()?.forEach { it.delete() }
   }
 
   private fun keepContentClearOfSystemBars() {

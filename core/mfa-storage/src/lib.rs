@@ -7,6 +7,26 @@ use std::path::{Path, PathBuf};
 
 use mfa_core::vault::{Storage, StorageError};
 
+/// A vault file larger than this is refused before it is read. The core refuses it as well
+/// (`MAX_FILE_LENGTH`); checking first means a wrong or hostile file is never loaded into memory.
+const MAX_VAULT_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Makes the folder that holds the vault, and its parents. On Unix only the owner may enter it;
+/// on Windows it inherits the access of the user's profile folder.
+///
+/// # Errors
+/// If the folder cannot be made.
+pub fn create_private_directory(path: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(path)
+}
+
 /// A vault stored in one file. Writes go to `<name>.tmp` next to it, are synced to disk and
 /// then renamed over the vault, so a crash leaves either the old or the new file intact.
 pub struct FileStorage {
@@ -45,6 +65,16 @@ impl FileStorage {
 
 impl Storage for FileStorage {
     fn read(&self) -> Result<Option<Vec<u8>>, StorageError> {
+        match fs::metadata(&self.path) {
+            Ok(found) if found.len() > MAX_VAULT_BYTES => {
+                return Err(StorageError::new(
+                    "the vault file is far larger than a vault can be",
+                ));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(failure(&error)),
+        }
         match fs::read(&self.path) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -223,6 +253,58 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         storage_in(directory.path()).keep_copy("v1").unwrap();
         assert_eq!(file_names(directory.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_file_larger_than_any_vault_is_refused_without_being_read() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("vault.mfa");
+        let huge = fs::File::create(&path).unwrap();
+        huge.set_len(MAX_VAULT_BYTES + 1).unwrap();
+
+        let result = storage_in(directory.path()).read();
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn a_file_of_the_largest_size_is_still_read() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("vault.mfa");
+        fs::File::create(&path)
+            .unwrap()
+            .set_len(MAX_VAULT_BYTES)
+            .unwrap();
+
+        let bytes = storage_in(directory.path()).read().unwrap().unwrap();
+
+        assert_eq!(bytes.len() as u64, MAX_VAULT_BYTES);
+    }
+
+    #[test]
+    fn the_private_directory_is_made_with_its_parents_and_may_exist() {
+        let directory = tempfile::tempdir().unwrap();
+        let inner = directory.path().join("a").join("b");
+
+        create_private_directory(&inner).unwrap();
+        create_private_directory(&inner).unwrap();
+
+        assert!(inner.is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn on_unix_only_the_owner_may_enter_the_private_directory() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let inner = directory.path().join("data");
+
+        create_private_directory(&inner).unwrap();
+
+        assert_eq!(
+            fs::metadata(&inner).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
     }
 
     #[test]

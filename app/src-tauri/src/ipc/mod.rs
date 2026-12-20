@@ -10,6 +10,8 @@ pub mod folder_service;
 pub mod history_service;
 #[cfg(test)]
 mod no_secrets;
+#[cfg(test)]
+mod password_wiping;
 mod picker_excuse;
 #[cfg(test)]
 mod registration;

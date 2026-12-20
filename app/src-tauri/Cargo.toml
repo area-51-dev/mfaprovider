@@ -59,3 +59,11 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+# The release build: smaller, harder to read, and arithmetic overflow stops the program instead
+# of wrapping. Not panic = "abort": the lock on a poisoned mutex and the wiping done when a sync
+# thread panics rely on unwinding (TASK-0013, F-15).
+[profile.release]
+strip = "symbols"
+lto = "thin"
+overflow-checks = true

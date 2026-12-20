@@ -86,3 +86,8 @@ Status: first review, 2026-12-20 (TASK-0013). Read-only code review of the tree 
 ## Gaps
 
 See TASK-0013 for the numbered list (F-01 to F-23) with severity, location and fix, and for what remains open and why. Line numbers were re-checked on 2026-12-20 against commit `cfb201b`.
+
+## Changes since the first review (2026-12-20)
+Fixed: CI actions pinned and Dependabot (F-01, F-13); no `INTERNET` permission in release builds (F-02); old-format vault copies removed when the password changes (F-03, ADR-0045); lower ceilings for key-derivation cost in untrusted headers (F-04); passwords wiped in every command (F-05); the camera photo folder is the only shared path and its photos are deleted at start (F-07); no cloud backup or device transfer (F-10); vault size checked before reading and a private data folder on Unix (F-08); release profile, `freezePrototype` and keep rules for the Kotlin plugins (F-15, F-23); the window is excluded from screen capture on Windows in release builds (F-11); tests for a rolled-back sync file (F-16).
+
+Accepted: no lockout after wrong device passwords (F-17): a wrong password costs one key derivation, the idle lock and the Keystore key guard a stolen unlocked phone, and an attacker with the file works offline anyway.

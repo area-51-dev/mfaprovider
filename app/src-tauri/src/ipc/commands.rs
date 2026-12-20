@@ -82,12 +82,14 @@ pub async fn rate_password(password: String) -> PasswordStrengthView {
 
 #[tauri::command]
 pub async fn create_vault(state: State<'_, AppState>, password: String) -> Result<(), IpcError> {
+    let password = Zeroizing::new(password);
     let kdf = tuned_kdf_params();
     state.service().create_vault(&password, kdf)
 }
 
 #[tauri::command]
 pub async fn unlock(state: State<'_, AppState>, password: String) -> Result<(), IpcError> {
+    let password = Zeroizing::new(password);
     state.service().unlock(&password)
 }
 
@@ -325,6 +327,7 @@ pub async fn reveal_secret(
     id: String,
     password: String,
 ) -> Result<RevealedSecret, IpcError> {
+    let password = Zeroizing::new(password);
     state.service().reveal_secret(&id, &password)
 }
 
@@ -334,6 +337,8 @@ pub async fn change_password(
     current: String,
     replacement: String,
 ) -> Result<PasswordChangeView, IpcError> {
+    let current = Zeroizing::new(current);
+    let replacement = Zeroizing::new(replacement);
     let kdf = tuned_kdf_params();
     state.service().change_password(&current, &replacement, kdf)
 }

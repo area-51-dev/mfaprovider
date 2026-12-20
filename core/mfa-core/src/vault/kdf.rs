@@ -26,9 +26,12 @@ impl KdfParams {
         iterations: 2,
         lanes: 1,
     };
-    pub const MAX_MEMORY_KIB: u32 = 1_048_576;
+    /// What a header may ask for. The app itself writes at most 256 MiB, 20 passes and one lane
+    /// (the tuning in `platform.rs`), so these leave room without letting a hostile or damaged
+    /// file make a phone allocate a gigabyte.
+    pub const MAX_MEMORY_KIB: u32 = 524_288;
     pub const MAX_ITERATIONS: u32 = 20;
-    pub const MAX_LANES: u8 = 16;
+    pub const MAX_LANES: u8 = 4;
 
     /// # Errors
     /// If a value is below the OWASP minimum or above the ceiling that protects against
@@ -136,7 +139,12 @@ mod tests {
     #[test]
     fn accepts_values_inside_the_bounds() {
         assert!(KdfParams::new(19_456, 2, 1).is_ok());
-        assert!(KdfParams::new(KdfParams::MAX_MEMORY_KIB, 20, 16).is_ok());
+        assert!(KdfParams::new(KdfParams::MAX_MEMORY_KIB, 20, 4).is_ok());
+    }
+
+    #[test]
+    fn accepts_the_most_that_the_app_itself_writes() {
+        assert!(KdfParams::new(256 * 1024, 20, 1).is_ok());
     }
 
     #[test]
@@ -155,7 +163,8 @@ mod tests {
         for (m, t, p) in [
             (KdfParams::MAX_MEMORY_KIB + 1, 2, 1),
             (19_456, 21, 1),
-            (19_456, 2, 17),
+            (19_456, 2, 5),
+            (19_456, 2, 16),
             (u32::MAX, 2, 1),
         ] {
             assert_eq!(
@@ -205,10 +214,10 @@ mod tests {
 
     #[test]
     fn tuning_stops_at_the_first_parameters_that_reach_the_target() {
-        let target = Duration::from_millis(1000);
-        let tuned = tune_kdf_params(target, 1_048_576, fake_cost);
+        let target = Duration::from_millis(500);
+        let tuned = tune_kdf_params(target, KdfParams::MAX_MEMORY_KIB, fake_cost);
         assert!(fake_cost(tuned) >= target);
-        assert_eq!(tuned.memory_kib(), 19_456 * 32);
+        assert_eq!(tuned.memory_kib(), 19_456 * 16);
         assert_eq!(tuned.iterations(), 2);
         let half_as_much_memory = KdfParams::new(tuned.memory_kib() / 2, 2, 1).unwrap();
         assert!(
@@ -219,7 +228,7 @@ mod tests {
 
     #[test]
     fn tuning_never_goes_below_the_minimum() {
-        let tuned = tune_kdf_params(Duration::ZERO, 1_048_576, fake_cost);
+        let tuned = tune_kdf_params(Duration::ZERO, KdfParams::MAX_MEMORY_KIB, fake_cost);
         assert_eq!(tuned, KdfParams::MINIMUM);
     }
 

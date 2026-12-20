@@ -28,6 +28,8 @@ Before the first release: threat-model review against the accepted ADRs, depende
 
 - 2026-12-20 (second pass, read-only): Ran `pnpm audit` with dev dependencies (5 findings, all in `shadcn` tooling, F-18). Read all import parsers in `mfa-formats` (F-22), the README, LICENSE, About screen and bundle settings (F-19 to F-21), and the release-related configuration (F-23). Re-checked every line number of F-01 to F-17 against the tree at commit `cfb201b` (0.10.0, which includes the new `sync_reconnect`; it asks for the device password and opens the file with the master key before changing anything, `sync_ops.rs:529-552`, and it is registered in `build.rs`, `lib.rs` and the capability file). Corrected the line numbers of F-08 (`mfa-storage`), F-09 (`keystore.rs`) and F-16 (`sync_ops.rs`); all others held. The `commands.rs` password parameters in F-05 are unchanged at lines 84, 90, 323-326 and 332-335. Un-ticked the `cargo deny`/`pnpm audit` criterion that I had ticked in the first pass, because the dev-dependency audit is not clean.
 
+- 2026-12-20: Fixed since: F-01, F-02, F-03, F-13, F-19 (TASK-0064); F-04, F-05, F-07, F-08, F-10, F-11, F-15, F-16 (tests), R8 keep rules of F-23 (TASK-0065). F-17 is accepted (reason in TASK-0065). Still open: F-06 (clipboard), F-09, F-12 (accepted), F-18, F-20, F-21, F-22, the rest of F-23 (signing, release workflow): TASK-0066.
+
 ## Open, and why
 - Installers and signed Android release (criterion 4): nothing builds them; Windows signing is a cost decision for the user; the Android release type has no signing config (F-23).
 - Action pinning, SBOM (criterion 5): F-01; no SBOM tooling chosen.
