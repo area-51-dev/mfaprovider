@@ -1,8 +1,8 @@
 # TASK-0061: A warning before a sync is added, and a generic fingerprint message
 
-- Status: in-progress
+- Status: done
 - Created: 2026-12-19
-- Updated: 2026-12-19
+- Updated: 2026-12-20
 - Related ADRs: ADR-0018, ADR-0019 (the secret and the password together protect the file)
 
 ## Goal
@@ -24,5 +24,7 @@
 - 2026-12-19: Started.
 - 2026-12-19: Done. Join message made generic; SyncFileWarning on the first screen of turning sync on; 1 new test (UI 455 pass); docs/sync.md. Not yet in a window; scripts/check.sh to run before the commit.
 
+- 2026-12-20: Housekeeping: closed and moved to `done/`. Built, committed and shipped in the versions up to 0.11.2; the user has used the result on PC and phone. No separate try-out was recorded for every criterion.
+
 ## Next step
-User looks at the warning in the window; run scripts/check.sh before committing (with 0058-0060 as separate commits).
+None.

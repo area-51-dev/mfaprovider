@@ -1,8 +1,8 @@
 # TASK-0060: A fingerprint of the sync file, to see whether two devices have the same one
 
-- Status: in-progress
+- Status: done
 - Created: 2026-12-15
-- Updated: 2026-12-15
+- Updated: 2026-12-20
 - Related ADRs: ADR-0018, ADR-0019 (the lock is told apart by the hash of the header)
 
 ## Goal
@@ -25,5 +25,7 @@ After the sync password was changed on one device, a new device could not use it
 
 - 2026-12-15: Built. Core `file_fingerprint` (4 tests, core 390). Shell `sync_file_fingerprint(target)` and `sync_chosen_fingerprint()` read the file with the service released, `FileFingerprintView` (5 tests, shell 280). UI `FileFingerprint` on each card and the fingerprint of the seen file after a failed join (4 tests). docs/sync.md. `scripts/check.sh` passes. Version 0.9.0.
 
+- 2026-12-20: Housekeeping: closed and moved to `done/`. Built, committed and shipped in the versions up to 0.11.2; the user has used the result on PC and phone. No separate try-out was recorded for every criterion.
+
 ## Next step
-Build 0.9.0 for the phone and install it (user's go-ahead); the user compares the fingerprint on the PC card with the one the phone shows after a failed join.
+None.

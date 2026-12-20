@@ -1,6 +1,6 @@
 # TASK-0063: A menu for the less used actions of a sync card
 
-- Status: in-progress
+- Status: done
 - Created: 2026-12-20
 - Updated: 2026-12-20
 - Related ADRs: ADR-0034 (sync targets), ADR-0044 (notices)
@@ -23,5 +23,7 @@ A sync card shows ten buttons in a row of its own (Sync now, Rename, Make defaul
 - 2026-12-20: Task created.
 - 2026-12-20: Built and checked: `dropdown-menu.tsx`, the five actions turned into panels opened by the menu, the card shows Sync now and the menu; existing tests open the menu first, 2 new. Version 0.10.0. Not yet seen in a window or on the phone.
 
+- 2026-12-20: Housekeeping: closed and moved to `done/`. Built, committed and shipped in the versions up to 0.11.2; the user has used the result on PC and phone. No separate try-out was recorded for every criterion.
+
 ## Next step
-Commit, then the user tries both on the phone (build 0.10.0).
+None.

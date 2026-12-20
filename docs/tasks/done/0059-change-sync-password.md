@@ -1,8 +1,8 @@
 # TASK-0059: Change the sync password
 
-- Status: in-progress
+- Status: done
 - Created: 2026-12-15
-- Updated: 2026-12-15
+- Updated: 2026-12-20
 - Related ADRs: ADR-0018 (change sync password: same master key and secret, locked with the new password), ADR-0019 (the lock is watched after a change), ADR-0020 (device password before changing sync)
 
 ## Goal
@@ -26,5 +26,7 @@ The person who has lost the sync password of a sync can set a new one from any d
 
 - 2026-12-15: Built. Core: `record_upload` notes "Changed the sync password of NAME" (core 386 tests). Shell: `sync_service::sync_change_password` (a round whose merge step calls `change_sync_password`, a refused change is not noted as a failed sync) and command `sync_change_password`, 6 tests (shell 275). UI: `ChangeSyncPassword` on the target card (new password twice with strength meter, then device password), `NewSyncPasswordForm` takes labels, intro and Cancel; 4 tests. docs/sync.md updated. `scripts/check.sh` passes. Version 0.8.0 (0.7.0 was the unlock fix, TASK-0058, not yet committed).
 
+- 2026-12-20: Housekeeping: closed and moved to `done/`. Built, committed and shipped in the versions up to 0.11.2; the user has used the result on PC and phone. No separate try-out was recorded for every criterion.
+
 ## Next step
-The user tries it on the PC (Sync screen, the card of the sync whose password was lost), then joins or re-joins a device with the new password; then commit (TASK-0058 and 0059 together or apart, as the user prefers).
+None.

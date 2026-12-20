@@ -1,6 +1,6 @@
 # TASK-0065: Release hardening (review findings that need no decision)
 
-- Status: open
+- Status: done
 - Created: 2026-12-20
 - Updated: 2026-12-20
 - Related ADRs: ADR-0003, ADR-0027, ADR-0045
@@ -33,5 +33,7 @@ Close the small and medium hardening findings of the security review that can be
 - 2026-12-20: Task created.
 - 2026-12-20: Done and tested: F-05 (4 commands, tripwire test), F-04 (ceiling 512 MiB / 4 lanes, tests), F-08 (size check and private folder, 4 tests), F-16 (2 tests: an old file neither resurrects deletions nor undoes additions), F-07, F-10, F-15, F-11, R8 keep rules. Version 0.11.0.
 
+- 2026-12-20: Housekeeping: closed and moved to `done/`. Built, committed and shipped in the versions up to 0.11.2; the user has used the result on PC and phone. No separate try-out was recorded for every criterion (the release-like build check is part of the dry run in TASK-0066).
+
 ## Next step
-scripts/check.sh, commit, push. Then the user tries a release-like build on the phone (fingerprint unlock, file picker, camera scan) and the Windows window (freezePrototype, content protection).
+None.

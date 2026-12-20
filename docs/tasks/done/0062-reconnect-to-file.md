@@ -1,6 +1,6 @@
 # TASK-0062: Reconnect to file
 
-- Status: in-progress
+- Status: done
 - Created: 2026-12-20
 - Updated: 2026-12-20
 - Related ADRs: ADR-0019 (moving the sync file; the device password is asked), ADR-0020, ADR-0025 (move), ADR-0030 (Android file access)
@@ -24,5 +24,7 @@ When the sync file of a target is suddenly not found (deleted, renamed, or the A
 - 2026-12-20: Task created.
 - 2026-12-20: Built and checked: core `reconnect` (5 tests), shell `sync_reconnect` (4 tests), UI `ReconnectToFile` and the not-found notice (5 tests), docs/sync.md. Version 0.10.0. Not yet tried in a window or on the phone.
 
+- 2026-12-20: Housekeeping: closed and moved to `done/`. Built, committed and shipped in the versions up to 0.11.2; the user has used the result on PC and phone. No separate try-out was recorded for every criterion.
+
 ## Next step
-Commit, then the user tries both on the phone (build 0.10.0).
+None.

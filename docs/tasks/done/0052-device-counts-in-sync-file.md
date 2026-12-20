@@ -2,7 +2,7 @@
 
 - Status: dropped
 - Created: 2026-12-06
-- Updated: 2026-12-06
+- Updated: 2026-12-20
 - Related ADRs: ADR-0042 (proposed)
 
 ## Goal
@@ -21,7 +21,7 @@ The Sync screen says how many devices sync with a file and how many hold its lat
 ## Progress log (append-only, dated)
 - 2026-12-06: Design written as ADR-0042; nothing built.
 
-## Next step
-Ask the user to decide ADR-0042; then start with the core fields, tests first.
+- 2026-12-20: Housekeeping: moved to `done/` (dropped, see 2026-12-06).
 
-- 2026-12-06: Dropped. The user's real aim was to know whether the file has reached the cloud (OneDrive); device counts cannot show that. The research that followed found no supported way to force or confirm an upload through the system's file access; see TASK-0050 and ADR-0041. Move to `done/` with the next housekeeping pass.
+## Next step
+None.

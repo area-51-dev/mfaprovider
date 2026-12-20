@@ -1,6 +1,6 @@
 # TASK-0064: Review fixes, first batch (F-01, F-02, F-03, F-19)
 
-- Status: in-progress
+- Status: done
 - Created: 2026-12-20
 - Updated: 2026-12-20
 - Related ADRs: ADR-0027 (a new vault key on every password change), ADR-0003 (no network)
@@ -22,5 +22,7 @@ Fix the four findings of the MVP security review (TASK-0013) that the user chose
 - 2026-12-20: Task created. F-01 done (all 18 `uses:` pinned, `dependabot.yml` added); to see CI run green.
 - 2026-12-20: F-02: `INTERNET` moved to `src/debug/AndroidManifest.xml`. F-03: `Storage::discard_copies`, called after a password change is written (ADR-0045; core 396 tests, 2 in mfa-storage). F-19: README status line.
 
+- 2026-12-20: Housekeeping: closed and moved to `done/`. Built, committed and shipped in the versions up to 0.11.2; the user has used the result on PC and phone. No separate try-out was recorded for every criterion.
+
 ## Next step
-Build a release APK to read its merged manifest (no INTERNET) and run scripts/check.sh; commit; push; ci-status.
+None.
