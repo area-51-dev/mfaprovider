@@ -254,6 +254,8 @@ jobs:
           trap 'rm -f "$keystore"' EXIT
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
           mkdir signed
+          find unsigned -mindepth 2 -type f \( -name '*.apk' -o -name '*.aab' \) -exec mv {} unsigned/ \;
+          ls unsigned/*.apk unsigned/*.aab
           for apk in unsigned/*.apk; do
             signed="signed/$(basename "$apk" | sed 's/-unsigned//')"
             "$apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \

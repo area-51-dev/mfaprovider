@@ -25,3 +25,6 @@ Build the Android release unsigned in a job with no secrets, and sign the APK an
 
 ## Next step
 The user makes the Environment `release` and its four secrets (docs/release.md, step 3) and the tag ruleset; then the dry run shows whether `sign` works, and the certificate fingerprint it prints must equal the one on Google Play's App signing page.
+
+## Dry run 1 (2026-12-21)
+All build jobs green; sign job failed: artifact paths are nested, so `unsigned/*.apk` found nothing. Fixed by flattening before signing. Next: rerun dry run, compare certificate fingerprint with Google Play.
