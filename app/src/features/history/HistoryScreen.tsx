@@ -8,6 +8,15 @@ import { describeError } from "@/ipc/error-message";
 import type { HistoryEventView } from "@/ipc/generated/HistoryEventView";
 import { timeAgo } from "@/lib/time-ago";
 
+function lastMarked(events: HistoryEventView[], since: number | undefined): number {
+  if (since === undefined) return -1;
+  return events.reduce((last, event, place) => (event.at_ms >= since ? place : last), -1);
+}
+
+function bringIntoView(element: HTMLLIElement | null) {
+  element?.scrollIntoView?.({ block: "center" });
+}
+
 const KIND_ICON: Record<string, LucideIcon> = {
   sync: RefreshCw,
   account: KeyRound,
@@ -15,8 +24,11 @@ const KIND_ICON: Record<string, LucideIcon> = {
   vault: Lock,
 };
 
-/** What happened on this device, newest first: syncs and what they did, and changes. */
-export function HistoryScreen({ onClose }: { onClose: () => void }) {
+/**
+ * What happened on this device, newest first: syncs and what they did, and changes. Entries
+ * from `since` on are marked, and the oldest of them is brought into view.
+ */
+export function HistoryScreen({ onClose, since }: { onClose: () => void; since?: number }) {
   const api = useApi();
   const [events, setEvents] = useState<HistoryEventView[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -69,8 +81,14 @@ export function HistoryScreen({ onClose }: { onClose: () => void }) {
         <ul aria-label="History" className="flex flex-col gap-2">
           {events.map((event, place) => {
             const Icon = KIND_ICON[event.kind] ?? Lock;
+            const marked = since !== undefined && event.at_ms >= since;
             return (
-              <li key={`${event.at_ms}-${place}`} className="flex gap-2 rounded-md border p-2 text-sm">
+              <li
+                key={`${event.at_ms}-${place}`}
+                ref={place === lastMarked(events, since) ? bringIntoView : undefined}
+                aria-current={marked ? "true" : undefined}
+                className={`flex gap-2 rounded-md border p-2 text-sm ${marked ? "border-primary bg-primary/10" : ""}`}
+              >
                 <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <div className="flex min-w-0 flex-col gap-1">
                   <span className="font-medium">{event.text}</span>

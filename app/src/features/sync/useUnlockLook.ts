@@ -6,14 +6,20 @@ import { useApi, type VaultApi } from "@/ipc/api-context";
 export const LOOK_LIMIT_MS = 8_000;
 const CLOCK_SLACK_MS = 2_000;
 
+/** What an unlocked look merged: what came in, and when the entries about it start. */
+export interface Arrival {
+  lines: string[];
+  since: number;
+}
+
 /**
  * Looks at every sync source once after unlocking, without holding anything up, and merges
  * only if one has changes. Null until changes from another device have been merged; then what
  * the history says came in, one line per source (empty if the history could not be read).
  */
-export function useUnlockLook(): string[] | null {
+export function useUnlockLook(): Arrival | null {
   const api = useApi();
-  const [arrived, setArrived] = useState<string[] | null>(null);
+  const [arrived, setArrived] = useState<Arrival | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -30,20 +36,20 @@ export function useUnlockLook(): string[] | null {
   return arrived;
 }
 
-async function mergeWaiting(api: VaultApi): Promise<string[] | null> {
+async function mergeWaiting(api: VaultApi): Promise<Arrival | null> {
   const { targets } = await api.syncStatus();
   const answers = await Promise.all(targets.map((target) => hasChanges(api, target.id)));
   const changed = targets.filter((_, index) => answers[index]).map((target) => target.id);
   if (changed.length === 0) {
     return null;
   }
-  const startedAt = Date.now();
+  const since = Date.now() - CLOCK_SLACK_MS;
   const round = await api.syncNow();
   const failed = new Set(round.failed.map((failure) => failure.target));
   if (!changed.some((id) => !failed.has(id))) {
     return null;
   }
-  return whatCameIn(api, startedAt);
+  return { lines: await whatCameIn(api, since), since };
 }
 
 /** The "Came in" lines of the sync rounds written since `since`, each led by its source. */
@@ -51,7 +57,7 @@ async function whatCameIn(api: VaultApi, since: number): Promise<string[]> {
   try {
     const events = await api.history();
     return events
-      .filter((event) => event.kind === "sync" && event.at_ms >= since - CLOCK_SLACK_MS)
+      .filter((event) => event.kind === "sync" && event.at_ms >= since)
       .flatMap((event) =>
         event.lines
           .filter((line) => line.startsWith("Came in: "))

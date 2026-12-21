@@ -35,7 +35,7 @@ type View =
   | { kind: "import" }
   | { kind: "about" }
   | { kind: "sync" }
-  | { kind: "history" }
+  | { kind: "history"; since?: number }
   | { kind: "settings" };
 
 export function OpenVault({
@@ -86,7 +86,7 @@ export function OpenVault({
       case "sync":
         return <SyncScreen onClose={backToList} />;
       case "history":
-        return <HistoryScreen onClose={backToList} />;
+        return <HistoryScreen since={current.since} onClose={backToList} />;
       case "settings":
         return <SettingsScreen theme={theme} onThemeChange={onThemeChange} onClose={backToList} />;
       case "add":
@@ -138,16 +138,16 @@ export function OpenVault({
         <Notice tone="info" aria-label="Sync notice">
           <div className="flex flex-wrap items-center gap-2">
             <span>Changes from another device arrived.</span>
-            <Button size="sm" variant="outline" onClick={() => goTo({ kind: "history" })}>
+            <Button size="sm" variant="outline" onClick={() => goTo({ kind: "history", since: arrival.since })}>
               See what changed
             </Button>
             <Button size="sm" variant="outline" onClick={() => setNoticeSeen(true)}>
               Dismiss
             </Button>
           </div>
-          {arrival.length > 0 && (
+          {arrival.lines.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-sm">
-              {arrival.map((line) => (
+              {arrival.lines.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>

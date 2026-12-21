@@ -68,7 +68,10 @@ describe("looking at the sync sources after unlocking", () => {
     expect(found).not.toHaveTextContent("Private");
     await userEvent.click(screen.getByRole("button", { name: "See what changed" }));
     expect(api.history).toHaveBeenCalled();
-    expect(await screen.findByRole("region", { name: "History" })).toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "History" });
+    const marked = list.querySelectorAll("[aria-current]");
+    expect(marked).toHaveLength(2);
+    expect(marked[0]).toHaveTextContent("Synced Work");
   });
 
   it("still says changes arrived when the history cannot be read", async () => {

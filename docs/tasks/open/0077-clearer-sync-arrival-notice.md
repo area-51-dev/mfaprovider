@@ -22,3 +22,4 @@ After unlocking, the notice "Changes from another device arrived." gives no sour
 
 ## Next step (done in code; waits for push and the release)
 Make `useUnlockLook` return the lines, show them in `OpenVault`, link to History.
+- 2026-12-21: The button now opens History at the entries the unlock look wrote (marked, scrolled into view).

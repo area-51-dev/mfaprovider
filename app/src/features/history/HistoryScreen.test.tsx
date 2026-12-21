@@ -22,11 +22,11 @@ const EVENTS: HistoryEventView[] = [
   { at_ms: NOW - 50 * 3_600_000, kind: "folder", text: "Deleted folder Work; its accounts stay", lines: [] },
 ];
 
-function show(overrides: Partial<VaultApi> = {}, onClose = vi.fn()) {
+function show(overrides: Partial<VaultApi> = {}, onClose = vi.fn(), since?: number) {
   const api = fakeApi({ history: vi.fn().mockResolvedValue(EVENTS), ...overrides });
   render(
     <ApiContext.Provider value={api}>
-      <HistoryScreen onClose={onClose} />
+      <HistoryScreen onClose={onClose} since={since} />
     </ApiContext.Provider>,
   );
   return { api, onClose, user: userEvent.setup() };
@@ -43,6 +43,18 @@ describe("the history screen", () => {
     expect(items[1]).toHaveTextContent("Added account Gandi · me");
     expect(items[1]).toHaveTextContent("3 hours ago");
     expect(items[2]).toHaveTextContent("2 days ago");
+  });
+
+  it("marks the entries from a given time on, and only those", async () => {
+    show({}, vi.fn(), NOW - 4 * 3_600_000);
+    const items = await screen.findAllByRole("listitem");
+    expect(items.map((item) => item.getAttribute("aria-current"))).toEqual(["true", "true", null]);
+  });
+
+  it("marks nothing when no time is given", async () => {
+    show();
+    const items = await screen.findAllByRole("listitem");
+    expect(items.every((item) => !item.hasAttribute("aria-current"))).toBe(true);
   });
 
   it("shows what a sync brought in and what it had to send", async () => {
