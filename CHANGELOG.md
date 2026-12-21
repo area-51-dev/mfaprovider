@@ -1,10 +1,11 @@
 # Changelog
 
 All notable changes to this project are written here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The app is not yet at 1.0: until then a minor
-version marks a finished phase and a patch version a fix.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a major
+version for a change that breaks what people rely on, a minor one for a new feature, a patch for a fix. The
+Android version code is derived from it (1.0.0 is 1000000), so a version can never go down.
 
-## [0.11.2] - unreleased
+## [1.0.0] - unreleased
 
 First public release.
 

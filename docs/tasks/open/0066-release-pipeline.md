@@ -2,7 +2,7 @@
 
 - Status: open
 - Created: 2026-12-20
-- Updated: 2026-12-20
+- Updated: 2026-12-21
 - Related ADRs: ADR-0002
 - Review findings: TASK-0013 F-18, F-20, F-21, F-23, criterion 4 and 6
 
@@ -45,6 +45,8 @@ Everything between "the code is good" and "a person can download it": a release 
 - 2026-12-21 (user): ADR-0050: our own key signs the APK and the AAB, and goes to Play as the app signing key. Workflow now builds `--apk --aab`. Not yet run.
 
 - 2026-12-21: Release gate: the `version` job refuses a tag that is not on `main` or whose commit has no successful CI run (checked against the API for known commits). `docs/repository-settings.md` (tag and branch rulesets, Actions permissions, secret scanning, CodeQL, 2FA) and `SECURITY.md` written; those settings are the owner's to make in GitHub.
+
+- 2026-12-21 (user): the first release is 1.0.0 (version bumped in tauri.conf.json and CHANGELOG; Android version code 1000000). F-26 is skipped for it. Not tagged.
 
 ## Next step
 State on 2026-12-21: notices, SBOM, F-18, ADR statuses and the third security review are done (TASK-0013); the review fixes F-24, F-25 (signing only in the `sign` job, Environment `release`) and F-29 are written (TASK-0071, 0075), F-27, F-28 are done, F-26 is open (TASK-0072).
