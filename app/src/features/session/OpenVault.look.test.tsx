@@ -51,6 +51,36 @@ describe("looking at the sync sources after unlocking", () => {
     expect(notice()).toBeNull();
   });
 
+  it("names the source and what came in, and opens the history", async () => {
+    const api = open({
+      syncLook: vi.fn((id: string) => Promise.resolve(id === "bb")),
+      history: vi.fn().mockImplementation(() =>
+        Promise.resolve([
+          { at_ms: Date.now(), kind: "sync", text: "Synced Work", lines: ["Came in: 2 accounts added"] },
+          { at_ms: Date.now(), kind: "sync", text: "Synced Private: nothing new", lines: [] },
+          { at_ms: 1, kind: "sync", text: "Synced Old", lines: ["Came in: 9 accounts added"] },
+        ]),
+      ),
+    });
+    const found = await screen.findByRole("status", { name: "Sync notice" });
+    expect(found).toHaveTextContent("Synced Work: 2 accounts added");
+    expect(found).not.toHaveTextContent("Old");
+    expect(found).not.toHaveTextContent("Private");
+    await userEvent.click(screen.getByRole("button", { name: "See what changed" }));
+    expect(api.history).toHaveBeenCalled();
+    expect(await screen.findByRole("region", { name: "History" })).toBeInTheDocument();
+  });
+
+  it("still says changes arrived when the history cannot be read", async () => {
+    open({
+      syncLook: vi.fn((id: string) => Promise.resolve(id === "bb")),
+      history: vi.fn().mockRejectedValue(new Error("locked")),
+    });
+    expect(await screen.findByRole("status", { name: "Sync notice" })).toHaveTextContent(
+      "Changes from another device arrived.",
+    );
+  });
+
   it("claims nothing arrived when the changed source could not be synced", async () => {
     const api = open({
       syncLook: vi.fn((id: string) => Promise.resolve(id === "bb")),

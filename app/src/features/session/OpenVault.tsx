@@ -54,7 +54,7 @@ export function OpenVault({
   // Kept here so that it survives the edit screens, which replace the list.
   const openFolder = useState<string | null>(null);
   const sync = useAutoSyncStatus();
-  const changesArrived = useUnlockLook();
+  const arrival = useUnlockLook();
   const [noticeSeen, setNoticeSeen] = useState(false);
   const backToList = () => setView({ kind: "list" });
   const goTo = (next: View) => {
@@ -134,17 +134,24 @@ export function OpenVault({
         </Button>
       </div>
       <PullToSync enabled={sync?.enabled === true && !menuOpen} />
-      {changesArrived && !noticeSeen && (
+      {arrival && !noticeSeen && (
         <Notice tone="info" aria-label="Sync notice">
           <div className="flex flex-wrap items-center gap-2">
             <span>Changes from another device arrived.</span>
-            <Button size="sm" variant="outline" onClick={() => goTo({ kind: "sync" })}>
-              See sync
+            <Button size="sm" variant="outline" onClick={() => goTo({ kind: "history" })}>
+              See what changed
             </Button>
             <Button size="sm" variant="outline" onClick={() => setNoticeSeen(true)}>
               Dismiss
             </Button>
           </div>
+          {arrival.length > 0 && (
+            <ul className="mt-2 list-disc pl-5 text-sm">
+              {arrival.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
         </Notice>
       )}
       {menuOpen && (
