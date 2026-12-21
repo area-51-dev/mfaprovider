@@ -26,4 +26,4 @@ MFA Provider is open source. The repository is [area-51-dev/mfaprovider](https:/
 
 ## Contributing
 
-Open an issue to discuss a change first. Every behaviour needs a test, every non-trivial decision an ADR, and secrets must never be logged or written outside the encrypted vault. Report vulnerabilities privately, see [Security]({{ '/security/' | relative_url }}).
+Open an issue to discuss a change first. Every behaviour needs a test, every non-trivial decision an ADR, and secrets must never be logged or written outside the encrypted vault. Report vulnerabilities privately, see [Security](/security/).

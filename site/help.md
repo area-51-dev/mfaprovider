@@ -38,7 +38,7 @@ Allow the camera permission, hold the code steady in good light, or use the imag
 
 ## Is there an export?
 
-Not yet. Keep your services' own backup codes. Import from Google Authenticator, FreeOTP and plain `otpauth://` link lists is available. See [Accounts]({{ '/accounts/' | relative_url }}).
+Not yet. Keep your services' own backup codes. Import from Google Authenticator, FreeOTP and plain `otpauth://` link lists is available. See [Accounts](/accounts/).
 
 ## Still stuck?
 

@@ -21,7 +21,7 @@ Press **Add account** and choose how:
 - **Paste a link.** Some services offer an `otpauth://` link next to the QR code.
 - **Enter the details yourself.** Type the account name, the issuer and the secret key the service shows as text.
 
-The app shows what it found before it saves anything. More about this, and about bringing accounts from another app, is on the [Accounts]({{ '/accounts/' | relative_url }}) page.
+The app shows what it found before it saves anything. More about this, and about bringing accounts from another app, is on the [Accounts](/accounts/) page.
 
 Then enter the six-digit code the app shows into the service to finish turning it on, and **keep the recovery codes the service gives you**.
 
@@ -44,4 +44,4 @@ On Android you can also unlock with your **fingerprint or face**: turn it on in 
 - **Change device password:** asks for the current password first. Changing it also removes older copies of the vault that the app made when it updated its file format.
 
 ## 6. Before you rely on it
-Add the same accounts to a second place until you trust the app: a second device through [sync]({{ '/sync/' | relative_url }}), or your recovery codes. The app has no export function yet, so the vault file and the recovery codes are your only ways back.
+Add the same accounts to a second place until you trust the app: a second device through [sync](/sync/), or your recovery codes. The app has no export function yet, so the vault file and the recovery codes are your only ways back.

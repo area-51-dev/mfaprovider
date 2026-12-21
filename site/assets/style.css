@@ -104,3 +104,34 @@ footer {
   color: var(--muted);
   font-size: 0.9rem;
 }
+
+/* Landing page and polish */
+.brand { display: inline-flex; align-items: center; gap: 10px; }
+.brand img { border-radius: 8px; }
+header { position: sticky; top: 0; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); z-index: 2; align-items: center; }
+main { max-width: 52rem; }
+
+.hero { text-align: center; padding: 40px 0 16px; }
+.hero h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.15; margin: 0.3em 0; letter-spacing: -0.02em; }
+.hero-logo { border-radius: 22px; box-shadow: 0 8px 30px rgba(27, 95, 209, 0.25); }
+.hero .lead { max-width: 36rem; margin: 0.6em auto; }
+.hero .buttons { justify-content: center; }
+.badges { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0; margin: 1.4em 0 0; }
+.badges li { margin: 0; padding: 3px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 0.9rem; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 16px; margin: 2em 0; }
+.card { display: block; padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--code-bg); color: var(--text); text-decoration: none; transition: transform 0.15s, border-color 0.15s; }
+.card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.card h2 { font-size: 1.1rem; margin: 0 0 0.3em; color: var(--accent); }
+.card p { margin: 0; color: var(--muted); font-size: 0.97rem; }
+
+.steps ol { list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 16px; padding: 0; }
+.steps li { counter-increment: step; position: relative; padding: 14px 16px 14px 56px; border: 1px solid var(--line); border-radius: 14px; margin: 0; }
+.steps li::before { content: counter(step); position: absolute; left: 14px; top: 14px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; font-weight: 700; }
+.steps li strong, .steps li span { display: block; }
+.steps li span { color: var(--muted); font-size: 0.95rem; }
+
+img { max-width: 100%; height: auto; }
+figure { margin: 1.4em 0; }
+figure img { border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); }
+figcaption { color: var(--muted); font-size: 0.9rem; text-align: center; margin-top: 6px; }

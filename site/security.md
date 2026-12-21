@@ -30,7 +30,7 @@ An authenticator holds the keys to your other accounts, so this page says plainl
 
 ## Sync
 
-If you turn sync on, the shared file is encrypted with a key locked by your **sync password** and a **sync secret** that never goes into the file. Whoever holds only the file, including your cloud provider, cannot read it. Details: [Sync]({{ '/sync/' | relative_url }}).
+If you turn sync on, the shared file is encrypted with a key locked by your **sync password** and a **sync secret** that never goes into the file. Whoever holds only the file, including your cloud provider, cannot read it. Details: [Sync](/sync/).
 
 ## Review status
 

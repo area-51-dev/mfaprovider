@@ -2,6 +2,7 @@ title: MFA Provider
 description: A free, open-source authenticator for Windows, Linux and Android. No account, no server.
 url: https://mfaprovider.area-51.dev
 lang: en
+baseurl: ""
 markdown: kramdown
 kramdown:
   input: GFM
