@@ -36,7 +36,7 @@ rfd = "0.18"
 # Reaches the one WebView2 setting Tauri does not offer. Same versions as Tauri uses.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.101"
 # Reads the machine id for the device code (ADR-0021).
 winreg = "0.56"
 
