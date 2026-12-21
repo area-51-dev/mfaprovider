@@ -14,7 +14,7 @@ A public website for people who use the app (download, install, first steps, acc
 - [ ] The first build is green and the pages open at the github.io address
 - [ ] The user adds the DNS record; Pages shows the domain as verified and HTTPS is enforced
 - [ ] `https://mfaprovider.area-51.dev/privacy/` is the privacy policy address entered in Google Play
-- [ ] After the 0.12.0 release the download page names real file names and the README no longer says "not yet released"
+- [ ] After the first release the download page names real file names and the README no longer says "not yet released"
 
 ## Decisions & notes (append-only, dated)
 - 2026-12-21 (user): the site is wanted, at `mfaprovider.area-51.dev`.

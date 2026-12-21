@@ -54,3 +54,4 @@ State on 2026-12-21: notices, SBOM, F-18, ADR statuses and the third security re
 2. Claude starts the dry run (`gh workflow run release.yml --ref main`, never poll, `gh run watch`); the user approves the `sign` job; the user installs the signed APK and checks that the printed certificate equals Google Play's; Windows/Linux/Fedora artifacts are tried.
 3. Remaining: the Windows SmartScreen note, F-26 decision, the version number, the tag. Never tag or change the version without the go-ahead.
 - 2026-12-21 (user): changed the first release to 0.12.0 (nothing was tagged or uploaded to Play; Android version code 12000). Replaces the 1.0.0 line above.
+- 2026-12-21 (user): versions may be raised freely while below 1.0; the first release goes out as a 0.x testing release (now 0.13.0, Android version code 13000). The Play app name stays plain; "testing" is said in the description, on the site and by using Play's testing tracks.
