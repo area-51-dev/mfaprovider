@@ -3,11 +3,11 @@
 All notable changes to this project are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a major
 version for a change that breaks what people rely on, a minor one for a new feature, a patch for a fix. The
-Android version code is derived from it (1.0.0 is 1000000), so a version can never go down.
+Android version code is derived from it (0.12.0 is 12000), so a version can never go down.
 
-## [1.0.0] - unreleased
+## [0.12.0] - unreleased
 
-First public release.
+First public release. Version 0.x means the app is new: sync in particular has had little use outside the project's own tests.
 
 ### What the app does
 - **Codes:** TOTP, HOTP and Steam Guard. Add an account by scanning a QR code (camera or image), from a link or by hand; import from other authenticator apps.

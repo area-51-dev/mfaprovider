@@ -53,3 +53,4 @@ State on 2026-12-21: notices, SBOM, F-18, ADR statuses and the third security re
 1. The user makes the key (`scripts/make-android-key.ps1`), exports it to Play (PEPK, ADR-0050), makes the Environment `release` with its four secrets and a required reviewer, and the `v*` tag ruleset (docs/release.md).
 2. Claude starts the dry run (`gh workflow run release.yml --ref main`, never poll, `gh run watch`); the user approves the `sign` job; the user installs the signed APK and checks that the printed certificate equals Google Play's; Windows/Linux/Fedora artifacts are tried.
 3. Remaining: the Windows SmartScreen note, F-26 decision, the version number, the tag. Never tag or change the version without the go-ahead.
+- 2026-12-21 (user): changed the first release to 0.12.0 (nothing was tagged or uploaded to Play; Android version code 12000). Replaces the 1.0.0 line above.

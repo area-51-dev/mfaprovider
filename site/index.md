@@ -57,4 +57,4 @@ title: MFA Provider
 
 > **Before you start.** A second factor protects your accounts only if you can still get in when a device is lost. Keep the **recovery codes** each service gives you, and read [what to do if you lose a device](/help/#i-lost-my-phone-or-my-pc).
 
-The app is new (version 1.0). Sync in particular has had little use outside the project's own tests, so keep your recovery codes until you have lived with it for a while.
+The app is new (version 0.12). Sync in particular has had little use outside the project's own tests, so keep your recovery codes until you have lived with it for a while.
