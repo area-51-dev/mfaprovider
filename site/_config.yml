@@ -3,6 +3,7 @@ description: A free, open-source authenticator for Windows, Linux and Android. N
 url: https://mfaprovider.area-51.dev
 lang: en
 baseurl: ""
+permalink: pretty
 markdown: kramdown
 kramdown:
   input: GFM
