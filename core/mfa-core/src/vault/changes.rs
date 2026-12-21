@@ -100,13 +100,36 @@ pub(super) struct Roster {
     folders: Places,
 }
 
+/// Most folder levels written before a name; a folder loop or an absurdly deep tree stops here.
+const PATH_DEPTH: usize = 8;
+
+/// An account as the person finds it: the folders it sits in, outermost first, then its name.
+fn place_of(entry: &Entry, folders: &[Folder]) -> String {
+    let mut path = Vec::new();
+    let mut next = entry.folder;
+    while let Some(id) = next {
+        let Some(folder) = folders.iter().find(|folder| folder.id == id) else {
+            break;
+        };
+        if path.len() == PATH_DEPTH {
+            break;
+        }
+        path.push(folder.name.as_str());
+        next = folder.parent;
+    }
+    path.reverse();
+    let label = entry.label();
+    path.push(&label);
+    path.join(" › ")
+}
+
 impl Roster {
     pub(super) fn of(data: &VaultData) -> Self {
         Self {
             accounts: data
                 .entries
                 .iter()
-                .map(|entry| (entry.id, (digest(entry), entry.label())))
+                .map(|entry| (entry.id, (digest(entry), place_of(entry, &data.folders))))
                 .collect(),
             folders: data
                 .folders
@@ -302,5 +325,72 @@ mod tests {
         let remote = data(vec![], vec![folder(11, "Zed"), folder(12, "Alpha")]);
         let merged = merge(local, remote);
         assert_eq!(names(&merged.came_in.folders.added), ["Alpha", "Zed"]);
+    }
+
+    fn entry_in(number: u8, folder: Option<u8>, notes: &str) -> Entry {
+        let mut account = entry(number);
+        account.folder = folder.map(id);
+        account.notes = notes.into();
+        account
+    }
+
+    fn changed_names(before: &VaultData, after: &VaultData) -> Vec<String> {
+        let changes = Roster::of(before).changes_to(&Roster::of(after));
+        names(&changes.accounts.updated)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn an_account_in_a_folder_is_named_with_its_folder() {
+        let before = data(vec![entry_in(1, Some(11), "")], vec![folder(11, "Work")]);
+        let after = data(
+            vec![entry_in(1, Some(11), "changed")],
+            vec![folder(11, "Work")],
+        );
+        let names = changed_names(&before, &after);
+        assert_eq!(names.len(), 1);
+        assert!(names[0].starts_with("Work › "), "{names:?}");
+    }
+
+    #[test]
+    fn nested_folders_are_written_outermost_first() {
+        let mut inner = folder(12, "Mail");
+        inner.parent = Some(id(11));
+        let folders = || vec![folder(11, "Work"), inner.clone()];
+        let before = data(vec![entry_in(1, Some(12), "")], folders());
+        let after = data(vec![entry_in(1, Some(12), "changed")], folders());
+        assert!(changed_names(&before, &after)[0].starts_with("Work › Mail › "));
+    }
+
+    #[test]
+    fn an_account_outside_any_folder_or_in_an_unknown_one_has_just_its_name() {
+        let before = data(
+            vec![entry_in(1, None, ""), entry_in(2, Some(99), "")],
+            vec![],
+        );
+        let after = data(
+            vec![
+                entry_in(1, None, "changed"),
+                entry_in(2, Some(99), "changed"),
+            ],
+            vec![],
+        );
+        for name in changed_names(&before, &after) {
+            assert!(!name.contains('›'), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_folder_loop_cannot_hang_the_name() {
+        let mut one = folder(11, "One");
+        let mut two = folder(12, "Two");
+        one.parent = Some(id(12));
+        two.parent = Some(id(11));
+        let folders = || vec![one.clone(), two.clone()];
+        let before = data(vec![entry_in(1, Some(11), "")], folders());
+        let after = data(vec![entry_in(1, Some(11), "changed")], folders());
+        assert_eq!(changed_names(&before, &after).len(), 1);
     }
 }
