@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="{{ site.lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% if page.url != "/" %}{{ page.title }} · {% endif %}{{ site.title }}</title>
+  <meta name="description" content="{{ page.description | default: site.description }}">
+  <link rel="canonical" href="{{ page.url | absolute_url }}">
+  <link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header>
+    <a class="brand" href="{{ '/' | relative_url }}">{{ site.title }}</a>
+    <nav aria-label="Site">
+      {% for item in site.data.nav %}
+      <a href="{{ item.url | relative_url }}"{% if page.url == item.url %} aria-current="page"{% endif %}>{{ item.title }}</a>
+      {% endfor %}
+    </nav>
+  </header>
+  <main id="main">
+    {% if page.url != "/" %}<h1>{{ page.title }}</h1>{% endif %}
+    {{ content }}
+  </main>
+  <footer>
+    <p>MFA Provider is free software under the
+      <a href="https://github.com/area-51-dev/mfaprovider/blob/main/LICENSE">AGPL-3.0-or-later</a>.
+      <a href="https://github.com/area-51-dev/mfaprovider">Source code</a> ·
+      <a href="https://github.com/area-51-dev/mfaprovider/issues">Report a problem</a> ·
+      <a href="https://github.com/area-51-dev/mfaprovider/security/policy">Report a vulnerability</a></p>
+  </footer>
+</body>
+</html>

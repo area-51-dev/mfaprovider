@@ -20,7 +20,7 @@ A tag starts the release build and unlocks the signing key, so who can push one 
 - Leave "Require a pull request" and "Require status checks" **off** while you are the only developer and push to `main` yourself: they would reject your direct pushes. The release is still safe, because the workflow refuses a tag whose commit has no green CI run. Turn them on when a second person joins.
 
 ## 3. What Actions may do: **Settings, Actions, General**
-- **Actions permissions:** *Allow owner, and select non-owner, actions and reusable workflows*, with *Allow actions created by GitHub* ticked (our workflows pin every other action to a commit; Dependabot keeps them current).
+- **Actions permissions:** *Allow owner, and select non-owner, actions and reusable workflows*, with *Allow actions created by GitHub* ticked **and the four other actions our workflows use listed under "Allow specified actions and reusable workflows"**: `pnpm/action-setup@*, dtolnay/rust-toolchain@*, Swatinem/rust-cache@*, EmbarkStudios/cargo-deny-action@*`. Without that list GitHub refuses to start every workflow ("startup failure", no job runs, no message). Every action is pinned to a commit and Dependabot keeps them current; when a workflow starts using a new action, add it here first.
 - **Fork pull request workflows from outside collaborators:** *Require approval for all outside collaborators*.
 - **Workflow permissions:** *Read repository contents and packages permissions*. Leave **Allow GitHub Actions to create and approve pull requests** unticked.
 
