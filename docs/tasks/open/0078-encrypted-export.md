@@ -1,6 +1,6 @@
 # TASK-0078: Encrypted export (accounts, folders, optionally sync information)
 
-- Status: open
+- Status: in-progress
 - Created: 2026-12-21
 - Updated: 2026-12-21
 - Related ADRs: ADR-0011 (vault format), ADR-0018 (sync keys and secrets); a new ADR is needed for the export format
@@ -33,4 +33,5 @@ A person can export their vault to one encrypted file and import it into another
 - 2026-12-21: Task created. No work started.
 
 ## Next step
-Write the ADR for the export format, then the core round trip with tests.
+Session and IPC commands (export asks the device password again; import of an export through the existing preview, creating folders by name), then the UI (Export in the menu, Import accepts .mfaexport), then docs and threat model; accept ADR-0052.
+- 2026-12-21: ADR-0052 written (proposed): the export is a vault file sealed with a password chosen at export, marker in the payload extras; phase 1 = accounts + optional folders. Core done: `vault/export.rs` (`write_export`, `read_export`, 7 tests incl. no device state, no seed in the file, vault file refused). The user wants this before the release; release waits.

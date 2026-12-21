@@ -4,6 +4,8 @@ use thiserror::Error;
 pub enum VaultError {
     #[error("not a vault file")]
     NotAVault,
+    #[error("this is a vault file, not an export")]
+    NotAnExport,
     #[error("unsupported vault file version {0}")]
     UnsupportedVersion(u16),
     #[error("unsupported algorithm id {0}")]
