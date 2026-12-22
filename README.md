@@ -19,7 +19,7 @@ Status: in development, not yet released. A first security review is written up 
 |------|---------|
 | `core/` | Rust workspace: domain, crypto and vault (no I/O); file storage, import formats and sync storage |
 | `app/` | React + TypeScript + Tailwind + shadcn/ui, and the Tauri shell in `app/src-tauri` |
-| `docs/` | ADRs, tasks, session notes |
+| `docs/` | ADRs, tasks, session notes, ideas |
 
 ## Prerequisites
 - Rust (stable, via rustup) — on Windows also Visual Studio Build Tools with the "Desktop development with C++" workload
