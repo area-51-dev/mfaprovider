@@ -63,7 +63,7 @@ fn bytes_of(reply: ReadReply) -> Result<Option<Vec<u8>>, ProviderError> {
 }
 
 #[cfg(target_os = "android")]
-pub use android::{AndroidDocuments, init, pick};
+pub use android::{AndroidDocuments, init, pick, pick_export};
 
 #[cfg(target_os = "android")]
 mod android {
@@ -93,11 +93,23 @@ mod android {
     /// Opens the system's file picker. `None` if the user cancelled or it failed; the address is kept with permission to use
     /// it again after a restart.
     pub async fn pick<R: Runtime>(app: &AppHandle<R>, purpose: SyncFilePurpose) -> Option<String> {
+        pick_with(
+            app,
+            match purpose {
+                SyncFilePurpose::Create => "create",
+                SyncFilePurpose::Open => "open",
+            },
+        )
+        .await
+    }
+
+    /// Opens the picker for a new export file (ADR-0052): the phone suggests its name.
+    pub async fn pick_export<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+        pick_with(app, "export").await
+    }
+
+    async fn pick_with<R: Runtime>(app: &AppHandle<R>, purpose: &'static str) -> Option<String> {
         let handle = app.state::<Handle<R>>().0.clone();
-        let purpose = match purpose {
-            SyncFilePurpose::Create => "create",
-            SyncFilePurpose::Open => "open",
-        };
         tauri::async_runtime::spawn_blocking(move || {
             handle
                 .run_mobile_plugin::<PickReply>("pick", PickArgs { purpose })

@@ -1,11 +1,8 @@
 import { ChevronDown, TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { STATE_COLOR } from "@/features/sync/auto-status";
-import { useApi } from "@/ipc/api-context";
-import type { EntryView } from "@/ipc/client";
-import type { FolderView } from "@/ipc/generated/FolderView";
 import type { LookAlikesView } from "@/ipc/generated/LookAlikesView";
 import { timeAgo } from "@/lib/time-ago";
 import { Notice } from "@/components/notice";
@@ -72,38 +69,37 @@ function doomedBy(members: Member[]): Doomed {
   return { accounts: ids("account"), folders: ids("folder") };
 }
 
+/** The merge offer of a folder group: its last folder goes into the others of its name. */
+function mergeAction(group: Group, onMerge: (folderId: string) => void) {
+  const last = group.members.at(-1);
+  if (last === undefined || last.kind !== "folder") return null;
+  return (
+    <Button size="sm" variant="outline" onClick={() => onMerge(last.id)}>
+      Merge these folders…
+    </Button>
+  );
+}
+
 /**
- * Warns when the vault holds the same code or the same folder twice, as after a sync that
- * brought in what was already here. Closed until opened; looked up again whenever the list
- * changes, and gone when the doubles are. Doubles can be deleted one at a time or, in select
- * mode, several at once after one question.
+ * Warns when the vault holds the same code or the same folder name more than once, as after a
+ * sync that brought in what was already here. The entry list owns the lookup and passes what it
+ * found, so the marks on the cards and this notice describe the same doubles. Closed until
+ * opened; gone when the doubles are. Doubles can be deleted one at a time or, in select mode,
+ * several at once after one question; folders that share a name can be merged instead.
  */
 export function LookAlikesNotice({
-  entries,
-  folders,
+  found,
   onDelete,
+  onMerge,
 }: {
-  entries: EntryView[];
-  folders: FolderView[];
+  /** What the look-alikes lookup found; `null` until it answers. */
+  found: LookAlikesView | null;
   onDelete: (doomed: Doomed) => void;
+  /** Opens the merge flow for one of a doubled folder group's folders. */
+  onMerge: (folderId: string) => void;
 }) {
-  const api = useApi();
-  const [found, setFound] = useState<LookAlikesView | null>(null);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
-
-  useEffect(() => {
-    let current = true;
-    api.lookAlikes().then(
-      (result) => {
-        if (current) setFound(result);
-      },
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [api, entries, folders]);
 
   if (!found || (found.accounts.length === 0 && found.folders.length === 0)) return null;
 
@@ -211,7 +207,7 @@ export function LookAlikesNotice({
       <summary
         className={`flex cursor-pointer items-center gap-2 font-medium ${STATE_COLOR.warning}`}
       >
-        <TriangleAlert className="size-4" /> Some things are here twice ({groups.length})
+        <TriangleAlert className="size-4" /> Some items appear more than once ({groups.length})
         <ChevronDown className="ml-auto size-4 transition-transform group-open:rotate-180" />
       </summary>
       <div className="mt-2 flex flex-col gap-3">
@@ -219,7 +215,10 @@ export function LookAlikesNotice({
         {question}
         {groups.map((group) => (
           <div key={group.members.map((m) => m.id).join()} className="flex flex-col gap-1">
-            <p className="font-medium">{group.title}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-medium">{group.title}</p>
+              {mergeAction(group, onMerge)}
+            </div>
             {group.members.map(memberRow)}
           </div>
         ))}

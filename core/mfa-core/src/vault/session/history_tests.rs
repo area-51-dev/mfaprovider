@@ -166,8 +166,20 @@ fn merging_folders_is_noted() {
         session.add_folder(folder("Work")).unwrap(),
         session.add_folder(folder("Work")).unwrap(),
     );
-    session.merge_folders(goes, stays, &[]).unwrap();
+    session.merge_folders(&[goes], stays, &[]).unwrap();
     assert_eq!(last(&mut session).text, "Merged folder Work into Work");
+}
+
+#[test]
+fn merging_a_group_of_folders_is_noted_with_a_count() {
+    let (mut session, _) = session();
+    let (stays, goes, also) = (
+        session.add_folder(folder("Work")).unwrap(),
+        session.add_folder(folder("Work")).unwrap(),
+        session.add_folder(folder("Work")).unwrap(),
+    );
+    session.merge_folders(&[goes, also], stays, &[]).unwrap();
+    assert_eq!(last(&mut session).text, "Merged 2 folders into Work");
 }
 
 #[test]

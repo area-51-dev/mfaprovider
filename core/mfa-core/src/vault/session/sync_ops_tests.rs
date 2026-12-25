@@ -1051,7 +1051,7 @@ fn folders_merged_on_one_device_are_merged_on_the_other_after_a_sync() {
     pair.clock.advance_secs(1);
     pair.second
         .session
-        .merge_folders(mine, theirs, &[])
+        .merge_folders(&[mine], theirs, &[])
         .unwrap();
     pair.second.sync(&mut pair.cloud);
     pair.first.sync(&mut pair.cloud);

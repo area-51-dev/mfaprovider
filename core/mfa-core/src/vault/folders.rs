@@ -8,7 +8,7 @@ pub const MAX_FOLDER_NAME_CHARS: usize = 64;
 const MAX_LOOK_CHARS: usize = 32;
 
 /// What the user supplies when making a folder.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewFolder {
     pub name: String,
     pub color: String,
@@ -36,7 +36,7 @@ fn is_look_token(text: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-fn clean_name(name: &str) -> Result<String, EntryError> {
+pub(super) fn clean_name(name: &str) -> Result<String, EntryError> {
     let name = name.trim();
     let length = name.chars().count();
     if length == 0 || length > MAX_FOLDER_NAME_CHARS || name.chars().any(char::is_control) {
@@ -45,7 +45,7 @@ fn clean_name(name: &str) -> Result<String, EntryError> {
     Ok(name.to_owned())
 }
 
-fn check_look(color: &str, icon: &str) -> Result<(), EntryError> {
+pub(super) fn check_look(color: &str, icon: &str) -> Result<(), EntryError> {
     if is_look_token(color) && is_look_token(icon) {
         Ok(())
     } else {

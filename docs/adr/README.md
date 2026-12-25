@@ -52,3 +52,6 @@
 | [0049](0049-third-party-notices-and-sbom.md) | Third-party notices and SBOM from our own script, not extra tools | accepted |
 | [0050](0050-one-android-signing-key.md) | One Android signing key for GitHub and Google Play: our own, uploaded as the Play app signing key | accepted |
 | [0052](0052-export-file.md) | The export file is a vault file made for the purpose: accounts and optionally folders, sealed with a password chosen at export | proposed |
+| [0053](0053-multiple-vaults.md) | Multiple vaults in one app, each with its own password; the app lists them, a general password gates the list | proposed |
+| [0054](0054-merge-folder-group.md) | Merging a group of same-named folders in one go: the merge screen shows all of them and one merge leaves one | proposed |
+| [0055](0055-duplicate-card-marks.md) | Marking duplicates on their cards, and filtering by the same code | proposed |

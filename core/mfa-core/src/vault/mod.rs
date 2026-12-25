@@ -32,7 +32,9 @@ pub use codes::{CodeOutcome, EntryCode};
 pub use container::{create, open, open_with_key, OpenedVault, VAULT_KEY_LENGTH};
 pub use entries::{EntryChanges, EntryError, ImportOp, NewEntry};
 pub use error::VaultError;
-pub use export::{read_export, write_export, ExportContents, ExportOptions};
+pub use export::{
+    read_export, write_export, ExportContents, ExportOptions, PlannedFolder, SyncImport,
+};
 pub use folder_merge::FolderMergePlan;
 pub use folders::{FolderChanges, NewFolder, MAX_FOLDER_NAME_CHARS};
 pub use history::{Event, EventKind, History, MAX_EVENTS};

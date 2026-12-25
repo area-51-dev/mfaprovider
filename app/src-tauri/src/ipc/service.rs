@@ -7,9 +7,11 @@ use base64::engine::general_purpose::STANDARD;
 use mfa_core::biometric::NoBiometrics;
 use mfa_core::otp::OtpRegistry;
 use mfa_core::vault::{
-    Clock, EntryChanges, KdfParams, LockPolicy, NewEntry, ProviderConfig, Rng, Storage, SyncSecret,
-    SystemEvent, VaultSession,
+    Clock, Entry, EntryChanges, EntryId, ExportOptions, Folder, ImportOp, KdfParams, LockPolicy,
+    NewEntry, NewFolder, Placement, ProviderConfig, Rng, Storage, SyncId, SyncImport, SyncSecret,
+    SyncState, SystemEvent, VaultError, VaultSession, open_with_master_key, read_export,
 };
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use mfa_sync::ProviderRegistry;
@@ -27,22 +29,22 @@ use super::biometric_service::SharedBiometrics;
 use super::device_settings::{MemorySettings, SettingsStore};
 use super::dto::{
     DraftEditsRequest, DraftView, DuplicateKind, DuplicateView, EntryChangesRequest, EntryView,
-    ImportChoice, ImportDecision, ImportFormatView, ImportItemView, ImportPreview, ImportResult,
-    ImportStatus, NewEntryRequest, OtpTypeView, PasswordChangeView, RevealedSecret,
-    SkippedItemView, VaultStatus, apply_edits, draft_views, entry_views, otp_type_views,
-    parse_entry_id,
+    ImportChoice, ImportDecision, ImportFolderView, ImportFormatView, ImportItemView,
+    ImportPreview, ImportResult, ImportStatus, ImportSyncChoice, ImportSyncView, NewEntryRequest,
+    OtpTypeView, PasswordChangeView, RevealedSecret, SkippedItemView, VaultStatus, apply_edits,
+    draft_views, entry_views, otp_type_views, parse_entry_id,
 };
 use super::error::{IpcError, IpcErrorCode};
 use super::picker_excuse::{Now, PickerExcuse};
-use super::sync_file::{NoDocuments, builtin_registry};
-use super::sync_service::PendingSync;
+use super::sync_file::{NoDocuments, SyncFile, builtin_registry};
+use super::sync_service::{PendingSync, encode_target, parse_target};
 
 pub struct VaultService<S: Storage, C: Clock, R: Rng> {
     pub(super) session: VaultSession<S, C, R>,
     pub(super) clock: C,
     pub(super) biometrics: SharedBiometrics,
     pub(super) device: Box<dyn SettingsStore>,
-    registry: OtpRegistry,
+    pub(super) registry: OtpRegistry,
     /// Accounts read from links or QR codes, awaiting confirmation. Dropped when the vault locks.
     drafts: Vec<NewEntry>,
     /// A file read for import, awaiting the user's choices. Dropped when the vault locks.
@@ -50,6 +52,10 @@ pub struct VaultService<S: Storage, C: Clock, R: Rng> {
     /// Sync being set up, and the file chosen for it. Dropped when the vault locks.
     pub(super) pending_sync: Option<PendingSync>,
     pub(super) chosen_sync_file: Option<ProviderConfig>,
+    /// For an import of an export file: the file chosen in the dialog for a sync target whose
+    /// own place cannot be reached here, by the file's target id (ADR-0052). Only ever set from
+    /// the dialog, never from a path the page supplied. Dropped when the vault locks.
+    import_sync_files: BTreeMap<SyncId, ProviderConfig>,
     /// Shared, so a round can open a provider and use it after letting go of the service.
     pub(super) providers: Arc<ProviderRegistry>,
     picker_excuse: PickerExcuse,
@@ -59,6 +65,26 @@ pub struct VaultService<S: Storage, C: Clock, R: Rng> {
 
 struct PendingImport {
     definitions: Vec<NewEntry>,
+    /// Set when the file is an export file (ADR-0052).
+    export: Option<ExportImport>,
+}
+
+/// The halves of a previewed export file (ADR-0052): the file's folders and the folder each
+/// account sits in, by the file's folder ids, and the file's sync targets with their placements.
+/// The folder plan is made against the vault when the file is applied, not when it is previewed.
+#[derive(Clone)]
+struct ExportImport {
+    folders: Vec<Folder>,
+    /// Parallel to the previewed definitions: the file's folder id per account, `None` for an
+    /// account the file holds outside any folder.
+    placements: Vec<Option<EntryId>>,
+    /// The file's sync targets, in the file's order.
+    syncs: Vec<SyncState>,
+    /// The file's entry ids, parallel to the previewed definitions, so a sync placement can be
+    /// found for each account.
+    entry_ids: Vec<EntryId>,
+    /// The file's placements, by the file's record ids.
+    record_placements: BTreeMap<EntryId, Placement>,
 }
 
 impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
@@ -73,6 +99,7 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
             pending_import: None,
             pending_sync: None,
             chosen_sync_file: None,
+            import_sync_files: BTreeMap::new(),
             providers: builtin_registry(Box::new(NoDocuments)),
             picker_excuse: PickerExcuse::default(),
             schedule: Schedule::default(),
@@ -183,6 +210,7 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         self.pending_import = None;
         self.pending_sync = None;
         self.chosen_sync_file = None;
+        self.import_sync_files.clear();
     }
 
     pub(super) fn require_unlocked(&mut self) -> Result<(), IpcError> {
@@ -348,8 +376,118 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
             .map(|entry| (entry.position, entry.definition))
             .unzip();
         let items = self.item_views(&definitions, &positions)?;
-        self.pending_import = Some(PendingImport { definitions });
-        Ok(ImportPreview { items, skipped })
+        self.pending_import = Some(PendingImport {
+            definitions,
+            export: None,
+        });
+        Ok(ImportPreview {
+            items,
+            skipped,
+            folders: Vec::new(),
+            syncs: Vec::new(),
+        })
+    }
+
+    /// Reads an export file (ADR-0052) and says what importing it would do: its accounts
+    /// through the same checks as any import, its folders planned by name and shown with the
+    /// accounts that sit in them. Nothing in the vault changes; the file's accounts and folders
+    /// wait here (replacing any earlier import).
+    ///
+    /// # Errors
+    /// [`IpcErrorCode::Locked`], [`IpcErrorCode::WrongPassword`] for the wrong export password,
+    /// [`IpcErrorCode::InvalidInput`] for a file that is not an export, or
+    /// [`IpcErrorCode::CorruptVault`] for a damaged one.
+    pub fn import_export_preview(
+        &mut self,
+        file: &[u8],
+        password: &str,
+    ) -> Result<ImportPreview, IpcError> {
+        self.require_unlocked()?;
+        let contents = read_export(password, file).map_err(export_read_error)?;
+        let positions: Vec<usize> = (1..=contents.entries.len()).collect();
+        let placements: Vec<Option<EntryId>> =
+            contents.entries.iter().map(|entry| entry.folder).collect();
+        let entry_ids: Vec<EntryId> = contents.entries.iter().map(|entry| entry.id).collect();
+        let definitions: Vec<NewEntry> = contents.entries.iter().map(entry_definition).collect();
+        // The folder plan is made again when the file is applied; making one now refuses a file
+        // whose folders the vault would refuse, before any of its accounts are offered.
+        self.session.plan_export_import(&contents.folders)?;
+        let mut items = self.item_views(&definitions, &positions)?;
+        // The preview shows the file's folders and what sits in them (ADR-0052): every account
+        // carries the index of the folder it sits in. A parent the file does not carry reads as
+        // the root, as the plan does.
+        let folder_positions: BTreeMap<EntryId, u32> = contents
+            .folders
+            .iter()
+            .enumerate()
+            .map(|(index, folder)| (folder.id, index as u32))
+            .collect();
+        let folders: Vec<ImportFolderView> = contents
+            .folders
+            .iter()
+            .map(|folder| ImportFolderView {
+                name: folder.name.clone(),
+                color: folder.color.clone(),
+                icon: folder.icon.clone(),
+                parent: folder
+                    .parent
+                    .and_then(|parent| folder_positions.get(&parent).copied()),
+            })
+            .collect();
+        for (item, placement) in items.iter_mut().zip(&placements) {
+            item.folder = placement.and_then(|folder| folder_positions.get(&folder).copied());
+        }
+        // The preview shows the file's sync targets and says, for each, whether this device can
+        // reach the file's own place (ADR-0052), so a person can adopt or skip and pick a new
+        // place where it cannot. The held check is made against the vault as it is now.
+        let held_ids: BTreeSet<SyncId> = self
+            .session
+            .data()?
+            .syncs
+            .iter()
+            .map(|state| state.sync_id)
+            .collect();
+        let syncs: Vec<ImportSyncView> = contents
+            .syncs
+            .iter()
+            .map(|state| {
+                let reachable = match self.providers.open(&state.provider) {
+                    Ok(mut provider) => provider
+                        .read()
+                        .map(|snapshot| snapshot.is_some())
+                        .unwrap_or(false),
+                    Err(_) => false,
+                };
+                let location = if reachable {
+                    self.providers.location(&state.provider).unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                ImportSyncView {
+                    sync_id: encode_target(state.sync_id),
+                    name: state.name.clone(),
+                    location,
+                    reachable,
+                    held: held_ids.contains(&state.sync_id),
+                }
+            })
+            .collect();
+        self.pending_import = Some(PendingImport {
+            definitions,
+            export: Some(ExportImport {
+                folders: contents.folders,
+                placements,
+                syncs: contents.syncs,
+                entry_ids,
+                record_placements: contents.placements,
+            }),
+        });
+        Ok(ImportPreview {
+            items,
+            skipped: Vec::new(),
+            folders,
+            syncs,
+        })
     }
 
     fn item_views(
@@ -396,21 +534,28 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
                     matches,
                     can_replace,
                     default_decision: decision_to_view(Decision::default_for(*status)),
+                    folder: None,
                 }
             })
             .collect())
     }
 
     /// Applies the user's choices to the previewed file as one saved change. Items without a
-    /// choice are skipped. The comparison with the vault is redone first, so a vault that
-    /// changed since the preview is respected. On success the pending file is dropped.
-    pub fn import_apply(&mut self, choices: Vec<ImportChoice>) -> Result<ImportResult, IpcError> {
+    /// choice are skipped, and a sync target without a choice is adopted, as the preview starts
+    /// from. The comparison with the vault is redone first, so a vault that changed since the
+    /// preview is respected. On success the pending file is dropped.
+    pub fn import_apply(
+        &mut self,
+        choices: Vec<ImportChoice>,
+        syncs: Vec<ImportSyncChoice>,
+    ) -> Result<ImportResult, IpcError> {
         self.require_unlocked()?;
         let pending = self
             .pending_import
             .as_ref()
             .ok_or(IpcError::new(IpcErrorCode::NotFound))?;
         let decisions = decisions_by_item(&choices, pending.definitions.len())?;
+        let export = pending.export.clone();
         let statuses = plan_merge(self.session.data()?, &pending.definitions);
         let items: Vec<PlannedItem> = pending
             .definitions
@@ -423,30 +568,232 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
                 decision: *decision,
             })
             .collect();
+        match export {
+            Some(export) => self.apply_export(decisions, items, export, syncs),
+            None => self.apply_previewed(items),
+        }
+    }
+
+    /// Applies the choices to a previewed file that is not an export file: the ops go in as one
+    /// saved change.
+    fn apply_previewed(&mut self, items: Vec<PlannedItem>) -> Result<ImportResult, IpcError> {
         let total = items.len();
         let session = &mut self.session;
         let ops = build_ops(items, || session.new_entry_id())
             .map_err(|error| IpcError::invalid_input(error.to_string()))?;
-        let replaced = ops
-            .iter()
-            .filter(|op| matches!(op, mfa_core::vault::ImportOp::Replace { .. }))
-            .count();
+        let replaced = count_replaced(&ops);
         let added = ops.len() - replaced;
         let outcome = self.session.import(ops, &self.registry);
-        if outcome.is_ok() || self.session.is_dirty() {
-            // Applied (saved, or in memory awaiting a save): never offer the same file again.
-            self.pending_import = None;
-        }
+        self.forget_pending_if_applied(outcome.is_ok());
         outcome?;
-        Ok(ImportResult {
-            added: saturating_position(added),
-            replaced: saturating_position(replaced),
-            skipped: saturating_position(total - added - replaced),
+        Ok(import_result(total, added, replaced))
+    }
+
+    /// Applies the choices to a previewed export file (ADR-0052): the folder plan is made
+    /// against the vault as it is now, the folders and accounts go in as one change, the added
+    /// accounts land in the folder the file put them in, and the file's sync targets are adopted
+    /// — the ones the person skipped stay out, and an adopted one whose place cannot be reached
+    /// here is pointed at the file the dialog chose — with their placements on the records the
+    /// import creates.
+    fn apply_export(
+        &mut self,
+        decisions: Vec<Decision>,
+        items: Vec<PlannedItem>,
+        export: ExportImport,
+        sync_choices: Vec<ImportSyncChoice>,
+    ) -> Result<ImportResult, IpcError> {
+        let total = items.len();
+        let plan = self.session.plan_export_import(&export.folders)?;
+        let creates: Vec<(EntryId, NewFolder)> = plan
+            .iter()
+            .filter_map(|folder| {
+                folder
+                    .create
+                    .as_ref()
+                    .map(|create| (folder.target, create.clone()))
+            })
+            .collect();
+        // The file's sync targets: a skipped one stays out, and an adopted one whose place cannot
+        // be reached here is pointed at the file the dialog chose, checked to open with this sync's
+        // keys so another sync's file cannot take its place (ADR-0052). The session is not held
+        // while the chosen file is read.
+        let skipped: BTreeSet<SyncId> = sync_choices
+            .iter()
+            .filter(|choice| !choice.adopt)
+            .map(|choice| parse_target(&choice.sync_id))
+            .collect::<Result<_, _>>()?;
+        let mut adopted: Vec<SyncState> = Vec::new();
+        for mut state in export.syncs {
+            if skipped.contains(&state.sync_id) {
+                continue;
+            }
+            if let Some(config) = self.import_sync_files.get(&state.sync_id).cloned() {
+                let found = self
+                    .providers
+                    .open(&config)?
+                    .read()?
+                    .ok_or_else(|| IpcError::new(IpcErrorCode::SyncFileMissing))?;
+                open_with_master_key(&state.sync_id, &state.master_key, &found.bytes)?;
+                state.provider = config;
+            }
+            adopted.push(state);
+        }
+        // The file's own ids are reused wherever the vault holds nothing under them, so the
+        // first sync round after a migration matches the records by id and converges instead
+        // of doubling them (ADR-0052). One id per Add, in the order of the items; a taken id
+        // gets a fresh one.
+        let known: BTreeSet<EntryId> = {
+            let data = self.session.data()?;
+            data.entries
+                .iter()
+                .map(|entry| entry.id)
+                .chain(data.folders.iter().map(|folder| folder.id))
+                .chain(data.tombstones.iter().map(|tombstone| tombstone.id))
+                .collect()
+        };
+        let mut handed: BTreeSet<EntryId> = BTreeSet::new();
+        let mut ids_for_adds: Vec<EntryId> = Vec::new();
+        let session = &mut self.session;
+        for (index, item) in items.iter().enumerate() {
+            if !matches!(item.decision, Decision::Add) {
+                continue;
+            }
+            let from_file = export
+                .entry_ids
+                .get(index)
+                .copied()
+                .filter(|id| !known.contains(id) && handed.insert(*id));
+            let id = match from_file {
+                Some(id) => id,
+                None => {
+                    let fresh = session.new_entry_id();
+                    handed.insert(fresh);
+                    fresh
+                }
+            };
+            ids_for_adds.push(id);
+        }
+        let mut queue = ids_for_adds.iter().copied();
+        let ops = build_ops(items, || {
+            queue.next().unwrap_or_else(|| session.new_entry_id())
         })
+        .map_err(|error| IpcError::invalid_input(error.to_string()))?;
+        // build_ops asked for one id per Add, in the order of the items.
+        let mut placements: Vec<(EntryId, EntryId)> = Vec::new();
+        let mut record_placements: Vec<(EntryId, Placement)> = Vec::new();
+        let mut fresh = ids_for_adds.iter().copied();
+        for (index, decision) in decisions.iter().enumerate() {
+            if !matches!(decision, Decision::Add) {
+                continue;
+            }
+            let Some(id) = fresh.next() else {
+                continue;
+            };
+            if let Some(folder) = export
+                .placements
+                .get(index)
+                .copied()
+                .flatten()
+                .and_then(|source| plan.iter().find(|planned| planned.source == source))
+            {
+                placements.push((id, folder.target));
+            }
+            if let Some(source) = export.entry_ids.get(index).copied()
+                && let Some(placement) = export.record_placements.get(&source).copied()
+            {
+                record_placements.push((id, placement));
+            }
+        }
+        // A folder the import creates at the root keeps the file's placement; one it matches
+        // keeps the placement the vault has (ADR-0052).
+        for planned in &plan {
+            let created_at_root = planned
+                .create
+                .as_ref()
+                .is_some_and(|new| new.parent.is_none());
+            if created_at_root
+                && let Some(placement) = export.record_placements.get(&planned.source).copied()
+            {
+                record_placements.push((planned.target, placement));
+            }
+        }
+        // A target the person skipped keeps no record: the file's placements into it do not land.
+        record_placements.retain(|(_, placement)| match placement {
+            Placement::Target(id) => !skipped.contains(id),
+            Placement::Local => true,
+        });
+        let replaced = count_replaced(&ops);
+        let added = ops.len() - replaced;
+        let outcome = self.session.import_export(
+            creates,
+            ops,
+            placements,
+            SyncImport {
+                syncs: adopted,
+                placements: record_placements,
+            },
+            &self.registry,
+        );
+        self.forget_pending_if_applied(outcome.is_ok());
+        outcome?;
+        Ok(import_result(total, added, replaced))
+    }
+
+    /// A file that was applied — saved, or in memory awaiting a save — is never offered again.
+    fn forget_pending_if_applied(&mut self, applied: bool) {
+        if applied || self.session.is_dirty() {
+            self.pending_import = None;
+            self.import_sync_files.clear();
+        }
     }
 
     pub fn import_discard(&mut self) {
         self.pending_import = None;
+        self.import_sync_files.clear();
+    }
+
+    /// Keeps, for an import of an export file, the file the dialog chose for a sync target whose
+    /// own place cannot be reached here (ADR-0052). Only the dialog's file is taken, never a path
+    /// the page supplied; the target it points at is checked when the import is applied. Returns
+    /// where the file is, in words a person can use, for the screen.
+    ///
+    /// # Errors
+    /// [`IpcErrorCode::Locked`], an id that is not a sync target, or a path that cannot be stored.
+    pub fn import_sync_file_chosen(
+        &mut self,
+        sync_id: &str,
+        file: impl Into<SyncFile>,
+    ) -> Result<String, IpcError> {
+        self.require_unlocked()?;
+        let id = parse_target(sync_id)?;
+        let config = file.into().config()?;
+        let shown = self.providers.location(&config)?;
+        self.import_sync_files.insert(id, config);
+        Ok(shown)
+    }
+
+    /// Writes an export file (ADR-0052) and hands its bytes to the command, which lets the
+    /// person choose where they go; the page never sees them. The device password is asked
+    /// again inside the session, and the export password is checked for strength.
+    ///
+    /// # Errors
+    /// [`IpcErrorCode::Locked`], [`IpcErrorCode::NoVault`], [`IpcErrorCode::WrongPassword`],
+    /// [`IpcErrorCode::WeakPassword`] or [`IpcErrorCode::CorruptVault`].
+    pub fn export_vault(
+        &mut self,
+        device_password: &str,
+        export_password: &str,
+        folders: bool,
+        sync: bool,
+        kdf: KdfParams,
+    ) -> Result<Vec<u8>, IpcError> {
+        self.require_unlocked()?;
+        Ok(self.session.export(
+            device_password,
+            export_password,
+            ExportOptions { folders, sync },
+            kdf,
+        )?)
     }
 
     pub fn record_activity(&mut self) {
@@ -566,6 +913,46 @@ fn copy_definition(definition: &NewEntry) -> NewEntry {
         icon: definition.icon.clone(),
         tags: definition.tags.clone(),
         notes: definition.notes.clone(),
+    }
+}
+
+/// One account of an export file as the definition the import pipeline works with. The file's
+/// own id, folder and extra do not carry over: the account gets a fresh id when it is applied,
+/// and its folder is placed from the folder plan.
+fn entry_definition(entry: &Entry) -> NewEntry {
+    NewEntry {
+        otp_type: entry.otp_type.clone(),
+        issuer: entry.issuer.clone(),
+        account: entry.account.clone(),
+        secret: mfa_core::secret::Secret::new(entry.secret.as_bytes().to_vec()),
+        params: entry.params.clone(),
+        icon: entry.icon.clone(),
+        tags: entry.tags.clone(),
+        notes: entry.notes.clone(),
+    }
+}
+
+fn export_read_error(error: VaultError) -> IpcError {
+    match error {
+        VaultError::UnwrapFailed => IpcError::new(IpcErrorCode::WrongPassword),
+        VaultError::NotAnExport => {
+            IpcError::invalid_input("this file is not an export of this app")
+        }
+        _ => IpcError::new(IpcErrorCode::CorruptVault),
+    }
+}
+
+fn count_replaced(ops: &[ImportOp]) -> usize {
+    ops.iter()
+        .filter(|op| matches!(op, ImportOp::Replace { .. }))
+        .count()
+}
+
+fn import_result(total: usize, added: usize, replaced: usize) -> ImportResult {
+    ImportResult {
+        added: saturating_position(added),
+        replaced: saturating_position(replaced),
+        skipped: saturating_position(total - added - replaced),
     }
 }
 
@@ -694,6 +1081,15 @@ pub(super) mod test_support {
         (service, storage, clock)
     }
 
+    /// [`unlocked`] with a chosen rng seed, so two services in one test do not generate
+    /// the same ids and keys.
+    pub fn unlocked_seeded(seed: u64) -> (TestService, MemoryStorage, TestClock) {
+        let (storage, clock) = (MemoryStorage::new(), TestClock(Rc::new(Cell::new(0))));
+        let mut service = VaultService::new(storage.clone(), clock.clone(), CountingRng(seed));
+        service.create_vault(PASSWORD, KdfParams::MINIMUM).unwrap();
+        (service, storage, clock)
+    }
+
     pub fn totp_request(account: &str) -> NewEntryRequest {
         NewEntryRequest {
             otp_type: "totp".into(),
@@ -724,6 +1120,7 @@ mod tests {
         }
     }
     use crate::ipc::dto::CodeState;
+    use crate::ipc::folder_service::NewFolderRequest;
 
     fn no_changes() -> EntryChangesRequest {
         EntryChangesRequest {
@@ -1526,7 +1923,9 @@ mod tests {
                 &export(&[("a", SECRET_X), ("b", SECRET_Y), ("c", SECRET_X)]),
             )
             .unwrap();
-        let result = service.import_apply(accept_defaults(&preview)).unwrap();
+        let result = service
+            .import_apply(accept_defaults(&preview), Vec::new())
+            .unwrap();
         assert_eq!(
             result,
             ImportResult {
@@ -1560,7 +1959,9 @@ mod tests {
         assert_eq!(preview.items[0].matches.as_deref(), Some("Example · a"));
         assert_eq!(preview.items[2].matches.as_deref(), Some("line 2"));
         assert!(preview.items[0].can_replace && !preview.items[2].can_replace);
-        let result = service.import_apply(accept_defaults(&preview)).unwrap();
+        let result = service
+            .import_apply(accept_defaults(&preview), Vec::new())
+            .unwrap();
         assert_eq!(
             result,
             ImportResult {
@@ -1582,7 +1983,7 @@ mod tests {
         assert_eq!(preview.items[0].status, ImportStatus::Conflict);
         assert_eq!(preview.items[0].default_decision, ImportDecision::Add);
         let result = service
-            .import_apply(vec![choice(0, ImportDecision::Replace)])
+            .import_apply(vec![choice(0, ImportDecision::Replace)], Vec::new())
             .unwrap();
         assert_eq!(
             result,
@@ -1607,7 +2008,7 @@ mod tests {
             .unwrap();
         assert_eq!(again.items[0].status, ImportStatus::Conflict);
         service
-            .import_apply(vec![choice(0, ImportDecision::Add)])
+            .import_apply(vec![choice(0, ImportDecision::Add)], Vec::new())
             .unwrap();
         assert_eq!(accounts(&mut service), ["a", "a"]);
     }
@@ -1622,10 +2023,13 @@ mod tests {
             )
             .unwrap();
         let result = service
-            .import_apply(vec![
-                choice(1, ImportDecision::Add),
-                choice(2, ImportDecision::Skip),
-            ])
+            .import_apply(
+                vec![
+                    choice(1, ImportDecision::Add),
+                    choice(2, ImportDecision::Skip),
+                ],
+                Vec::new(),
+            )
             .unwrap();
         assert_eq!(
             result,
@@ -1647,24 +2051,27 @@ mod tests {
         let invalid = IpcErrorCode::InvalidInput;
         assert_eq!(
             service
-                .import_apply(vec![choice(5, ImportDecision::Add)])
+                .import_apply(vec![choice(5, ImportDecision::Add)], Vec::new())
                 .unwrap_err()
                 .code,
             invalid
         );
         assert_eq!(
             service
-                .import_apply(vec![
-                    choice(0, ImportDecision::Add),
-                    choice(0, ImportDecision::Skip)
-                ])
+                .import_apply(
+                    vec![
+                        choice(0, ImportDecision::Add),
+                        choice(0, ImportDecision::Skip)
+                    ],
+                    Vec::new(),
+                )
                 .unwrap_err()
                 .code,
             invalid
         );
         assert_eq!(
             service
-                .import_apply(vec![choice(0, ImportDecision::Replace)])
+                .import_apply(vec![choice(0, ImportDecision::Replace)], Vec::new())
                 .unwrap_err()
                 .code,
             invalid,
@@ -1673,7 +2080,7 @@ mod tests {
         assert_eq!(accounts(&mut service).len(), 0);
         assert!(
             service
-                .import_apply(vec![choice(0, ImportDecision::Add)])
+                .import_apply(vec![choice(0, ImportDecision::Add)], Vec::new())
                 .is_ok()
         );
     }
@@ -1689,10 +2096,13 @@ mod tests {
             )
             .unwrap();
         let error = service
-            .import_apply(vec![
-                choice(0, ImportDecision::Replace),
-                choice(1, ImportDecision::Replace),
-            ])
+            .import_apply(
+                vec![
+                    choice(0, ImportDecision::Replace),
+                    choice(1, ImportDecision::Replace),
+                ],
+                Vec::new(),
+            )
             .unwrap_err();
         assert_eq!(error.code, IpcErrorCode::InvalidInput);
         assert_eq!(accounts(&mut service), ["a"]);
@@ -1704,10 +2114,12 @@ mod tests {
         let preview = service
             .preview_text(FORMAT, &export(&[("a", SECRET_X)]))
             .unwrap();
-        service.import_apply(accept_defaults(&preview)).unwrap();
+        service
+            .import_apply(accept_defaults(&preview), Vec::new())
+            .unwrap();
         assert_eq!(
             service
-                .import_apply(accept_defaults(&preview))
+                .import_apply(accept_defaults(&preview), Vec::new())
                 .unwrap_err()
                 .code,
             IpcErrorCode::NotFound
@@ -1725,7 +2137,7 @@ mod tests {
             .preview_text(FORMAT, &export(&[("new", SECRET_Y)]))
             .unwrap();
         service
-            .import_apply(vec![choice(0, ImportDecision::Add)])
+            .import_apply(vec![choice(0, ImportDecision::Add)], Vec::new())
             .unwrap();
         assert_eq!(accounts(&mut service), ["new"]);
         service
@@ -1734,7 +2146,7 @@ mod tests {
         service.import_discard();
         assert_eq!(
             service
-                .import_apply(vec![choice(0, ImportDecision::Add)])
+                .import_apply(vec![choice(0, ImportDecision::Add)], Vec::new())
                 .unwrap_err()
                 .code,
             IpcErrorCode::NotFound
@@ -1751,7 +2163,7 @@ mod tests {
         service.unlock(PASSWORD).unwrap();
         assert_eq!(
             service
-                .import_apply(vec![choice(0, ImportDecision::Add)])
+                .import_apply(vec![choice(0, ImportDecision::Add)], Vec::new())
                 .unwrap_err()
                 .code,
             IpcErrorCode::NotFound
@@ -1765,7 +2177,7 @@ mod tests {
         service.unlock(PASSWORD).unwrap();
         assert_eq!(
             service
-                .import_apply(vec![choice(0, ImportDecision::Add)])
+                .import_apply(vec![choice(0, ImportDecision::Add)], Vec::new())
                 .unwrap_err()
                 .code,
             IpcErrorCode::NotFound
@@ -1781,7 +2193,10 @@ mod tests {
             IpcErrorCode::Locked
         );
         assert_eq!(
-            service.import_apply(Vec::new()).unwrap_err().code,
+            service
+                .import_apply(Vec::new(), Vec::new())
+                .unwrap_err()
+                .code,
             IpcErrorCode::Locked
         );
     }
@@ -1818,7 +2233,7 @@ mod tests {
         storage.set_failing(true);
         assert_eq!(
             service
-                .import_apply(accept_defaults(&preview))
+                .import_apply(accept_defaults(&preview), Vec::new())
                 .unwrap_err()
                 .code,
             IpcErrorCode::StorageFailed
@@ -1826,7 +2241,7 @@ mod tests {
         storage.set_failing(false);
         assert_eq!(
             service
-                .import_apply(accept_defaults(&preview))
+                .import_apply(accept_defaults(&preview), Vec::new())
                 .unwrap_err()
                 .code,
             IpcErrorCode::NotFound
@@ -1845,7 +2260,9 @@ mod tests {
             .collect();
         let preview = service.preview_text(FORMAT, &export(&borrowed)).unwrap();
         let before = storage.bytes();
-        service.import_apply(accept_defaults(&preview)).unwrap();
+        service
+            .import_apply(accept_defaults(&preview), Vec::new())
+            .unwrap();
         assert_ne!(storage.bytes(), before);
         assert_eq!(accounts(&mut service).len(), 58);
     }
@@ -1863,7 +2280,7 @@ mod tests {
         assert_eq!(item.default_decision, ImportDecision::Skip);
 
         service
-            .import_apply(vec![choice(0, ImportDecision::Replace)])
+            .import_apply(vec![choice(0, ImportDecision::Replace)], Vec::new())
             .unwrap();
         let entries = service.list_entries().unwrap();
         assert_eq!(entries.len(), 1);
@@ -1901,7 +2318,9 @@ mod tests {
             serde_json::to_string(&from_zip).unwrap(),
             serde_json::to_string(&from_text).unwrap()
         );
-        service.import_apply(accept_defaults(&from_zip)).unwrap();
+        service
+            .import_apply(accept_defaults(&from_zip), Vec::new())
+            .unwrap();
         assert_eq!(accounts(&mut service).len(), 2);
     }
 
@@ -1934,7 +2353,7 @@ mod tests {
             .unwrap_err();
         assert!(!format!("{failure:?}").contains("hunter2-guess"));
         let result = service
-            .import_apply(vec![choice(0, ImportDecision::Add)])
+            .import_apply(vec![choice(0, ImportDecision::Add)], Vec::new())
             .unwrap();
         assert_eq!(result.added, 1);
         assert_eq!(accounts(&mut service), ["one"]);
@@ -2036,7 +2455,9 @@ mod tests {
             .import_preview("google-migration", file.as_bytes(), "")
             .unwrap();
         assert_eq!(preview.items.len(), 2);
-        service.import_apply(accept_defaults(&preview)).unwrap();
+        service
+            .import_apply(accept_defaults(&preview), Vec::new())
+            .unwrap();
         assert_eq!(accounts(&mut service), ["one", "two"]);
     }
 
@@ -2583,5 +3004,468 @@ mod tests {
             assert!(!saved.to_lowercase().contains("key"), "{saved}");
             assert!(!saved.contains("GEZDGNBV"), "{saved}");
         }
+    }
+
+    const EXPORT_PASSWORD: &str = "an export password 123";
+
+    #[test]
+    fn an_export_file_opens_with_the_export_password_and_nothing_else() {
+        let (mut service, _, _) = unlocked();
+        service.add_entry(totp_request("a")).unwrap();
+        let file = service
+            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .unwrap();
+        let read = mfa_core::vault::read_export(EXPORT_PASSWORD, &file).unwrap();
+        assert_eq!(read.entries.len(), 1);
+        assert_eq!(read.entries[0].account, "a");
+    }
+
+    #[test]
+    fn an_export_maps_its_failures_to_stable_codes() {
+        let (mut service, _, _) = unlocked();
+        let wrong = service
+            .export_vault("wrong", EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .unwrap_err();
+        assert_eq!(wrong.code, IpcErrorCode::WrongPassword);
+        let weak = service
+            .export_vault(PASSWORD, "short", true, false, KdfParams::MINIMUM)
+            .unwrap_err();
+        assert_eq!(weak.code, IpcErrorCode::WeakPassword);
+    }
+
+    #[test]
+    fn an_export_needs_an_unlocked_vault() {
+        let (mut service, _, _) = service();
+        let locked = service
+            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .unwrap_err();
+        assert_eq!(locked.code, IpcErrorCode::Locked);
+    }
+
+    fn work_folder() -> NewFolderRequest {
+        NewFolderRequest {
+            name: "Work".into(),
+            color: "blue".into(),
+            icon: "briefcase".into(),
+        }
+    }
+
+    #[test]
+    fn an_export_file_imports_with_its_accounts_folders_and_placements() {
+        let (mut service, _, _) = unlocked();
+        let folder = service.add_folder(work_folder()).unwrap();
+        let entry = service.add_entry(totp_request("a")).unwrap();
+        service.put_entry_in_folder(&entry, Some(&folder)).unwrap();
+        let file = service
+            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .unwrap();
+
+        let (mut other, _, _) = unlocked();
+        let preview = other.import_export_preview(&file, EXPORT_PASSWORD).unwrap();
+        assert_eq!(preview.items.len(), 1);
+        assert_eq!(preview.items[0].account, "a");
+        assert_eq!(preview.items[0].status, ImportStatus::New);
+        // The preview changed nothing.
+        assert_eq!(accounts(&mut other).len(), 0);
+        assert_eq!(other.list_folders().unwrap().len(), 0);
+
+        let result = other
+            .import_apply(accept_defaults(&preview), Vec::new())
+            .unwrap();
+        assert_eq!((result.added, result.replaced, result.skipped), (1, 0, 0));
+        assert_eq!(accounts(&mut other), ["a"]);
+        let folders = other.list_folders().unwrap();
+        assert_eq!(folders.len(), 1);
+        assert_eq!(folders[0].name, "Work");
+        assert_eq!(folders[0].account_count, 1);
+        let entries = other.list_entries().unwrap();
+        assert_eq!(
+            entries[0].folder_id.as_deref(),
+            Some(folders[0].id.as_str())
+        );
+        // The file is not offered again.
+        assert_eq!(
+            other
+                .import_apply(accept_defaults(&preview), Vec::new())
+                .unwrap_err()
+                .code,
+            IpcErrorCode::NotFound
+        );
+    }
+
+    #[test]
+    fn an_export_preview_shows_the_folders_and_what_sits_in_them() {
+        let (mut service, _, _) = unlocked();
+        let folder = service.add_folder(work_folder()).unwrap();
+        let placed = service.add_entry(totp_request("a")).unwrap();
+        service.put_entry_in_folder(&placed, Some(&folder)).unwrap();
+        service.add_entry(totp_request("b")).unwrap();
+        let file = service
+            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .unwrap();
+
+        let (mut other, _, _) = unlocked();
+        let preview = other.import_export_preview(&file, EXPORT_PASSWORD).unwrap();
+        assert_eq!(preview.folders.len(), 1);
+        assert_eq!(preview.folders[0].name, "Work");
+        assert_eq!(preview.folders[0].color, "blue");
+        assert_eq!(preview.folders[0].icon, "briefcase");
+        assert_eq!(preview.folders[0].parent, None);
+        let placed_item = preview
+            .items
+            .iter()
+            .find(|item| item.account == "a")
+            .unwrap();
+        let loose_item = preview
+            .items
+            .iter()
+            .find(|item| item.account == "b")
+            .unwrap();
+        assert_eq!(placed_item.folder, Some(0));
+        assert_eq!(loose_item.folder, None);
+        // Showing the folders changed nothing in the vault.
+        assert_eq!(other.list_folders().unwrap().len(), 0);
+        assert_eq!(accounts(&mut other).len(), 0);
+    }
+
+    #[test]
+    fn an_export_import_refuses_a_wrong_password_and_a_foreign_file() {
+        let (mut service, _, _) = unlocked();
+        service.add_entry(totp_request("a")).unwrap();
+        let file = service
+            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .unwrap();
+        let (mut other, storage, _) = unlocked();
+        assert_eq!(
+            other
+                .import_export_preview(&file, "a wrong export password")
+                .unwrap_err()
+                .code,
+            IpcErrorCode::WrongPassword
+        );
+        // The vault file of `other` opens with its own password, but it is not an export.
+        let vault_file = storage.bytes().unwrap();
+        assert_eq!(
+            other
+                .import_export_preview(&vault_file, PASSWORD)
+                .unwrap_err()
+                .code,
+            IpcErrorCode::InvalidInput
+        );
+        assert_eq!(accounts(&mut other).len(), 0);
+    }
+
+    #[test]
+    fn an_export_import_needs_an_unlocked_vault() {
+        let (mut service, _, _) = service();
+        assert_eq!(
+            service
+                .import_export_preview(&[], EXPORT_PASSWORD)
+                .unwrap_err()
+                .code,
+            IpcErrorCode::Locked
+        );
+    }
+
+    #[test]
+    fn an_export_import_respects_the_choices_against_the_vault_as_it_is() {
+        let (mut service, _, _) = unlocked();
+        service.add_entry(totp_request("a")).unwrap();
+        let file = service
+            .export_vault(PASSWORD, EXPORT_PASSWORD, false, false, KdfParams::MINIMUM)
+            .unwrap();
+        let (mut other, _, _) = unlocked();
+        other.add_entry(totp_request("a")).unwrap();
+        let preview = other.import_export_preview(&file, EXPORT_PASSWORD).unwrap();
+        assert_eq!(preview.items[0].status, ImportStatus::DuplicateInVault);
+        let result = other
+            .import_apply(accept_defaults(&preview), Vec::new())
+            .unwrap();
+        assert_eq!((result.added, result.replaced, result.skipped), (0, 0, 1));
+        assert_eq!(accounts(&mut other).len(), 1);
+        assert_eq!(other.list_folders().unwrap().len(), 0);
+    }
+
+    /// Turns a sync target on in the service's vault, without writing any sync file, and
+    /// returns its id.
+    fn turned_on(service: &mut TestService, name: &str) -> [u8; 16] {
+        let setup = service
+            .session
+            .prepare_new_sync(
+                name,
+                "violet harbor cactus ledger",
+                ProviderConfig::new("file", [("path", "/nowhere")]),
+                KdfParams::MINIMUM,
+            )
+            .unwrap();
+        service.session.commit_new_sync(setup).unwrap();
+        service
+            .session
+            .data()
+            .unwrap()
+            .syncs
+            .last()
+            .unwrap()
+            .sync_id
+    }
+
+    #[test]
+    fn an_export_carries_the_sync_targets_when_they_are_chosen() {
+        let (mut service, _, _) = unlocked();
+        service.add_entry(totp_request("a")).unwrap();
+        turned_on(&mut service, "Work");
+        let file = service
+            .export_vault(PASSWORD, EXPORT_PASSWORD, true, true, KdfParams::MINIMUM)
+            .unwrap();
+        let read = mfa_core::vault::read_export(EXPORT_PASSWORD, &file).unwrap();
+        assert_eq!(read.syncs.len(), 1);
+        assert_eq!(read.syncs[0].name, "Work");
+    }
+
+    #[test]
+    fn an_export_import_adopts_targets_and_lands_the_file_placements() {
+        // The sending copy keeps a folder in its sync target.
+        let (mut sender, _, _) = unlocked();
+        let work = turned_on(&mut sender, "Work");
+        let folder = sender.add_folder(work_folder()).unwrap();
+        sender
+            .session
+            .place_folder(parse_entry_id(&folder).unwrap(), Placement::Target(work))
+            .unwrap();
+        sender.add_entry(totp_request("a")).unwrap();
+        let file = sender
+            .export_vault(PASSWORD, EXPORT_PASSWORD, true, true, KdfParams::MINIMUM)
+            .unwrap();
+
+        // The receiving copy already has a target of the same name, under a different id.
+        let (mut receiver, _, _) = unlocked_seeded(200);
+        turned_on(&mut receiver, "Work");
+        let preview = receiver
+            .import_export_preview(&file, EXPORT_PASSWORD)
+            .unwrap();
+        receiver
+            .import_apply(accept_defaults(&preview), Vec::new())
+            .unwrap();
+
+        let data = receiver.session.data().unwrap();
+        assert_eq!(data.syncs.len(), 2);
+        assert_eq!(data.syncs[0].name, "Work");
+        assert_eq!(data.syncs[1].name, "Work 2");
+        assert_eq!(data.syncs[1].sync_id, work);
+        // The folder the import created keeps the file's placement, into the adopted target.
+        let placed = data
+            .folders
+            .iter()
+            .find(|found| found.name == "Work")
+            .unwrap();
+        assert_eq!(
+            data.placements.get(&placed.id),
+            Some(&Placement::Target(work))
+        );
+    }
+
+    #[test]
+    fn an_export_import_reuses_the_file_ids_so_a_first_sync_can_match_them() {
+        let (mut sender, _, _) = unlocked();
+        let folder = sender.add_folder(work_folder()).unwrap();
+        let account = sender.add_entry(totp_request("a")).unwrap();
+        let file = sender
+            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .unwrap();
+
+        // A different rng seed, so the receiver's own ids cannot be the file's.
+        let (mut receiver, _, _) = unlocked_seeded(200);
+        let preview = receiver
+            .import_export_preview(&file, EXPORT_PASSWORD)
+            .unwrap();
+        receiver
+            .import_apply(accept_defaults(&preview), Vec::new())
+            .unwrap();
+
+        let data = receiver.session.data().unwrap();
+        assert_eq!(data.entries.len(), 1);
+        assert_eq!(data.entries[0].id, parse_entry_id(&account).unwrap());
+        assert_eq!(data.folders.len(), 1);
+        assert_eq!(data.folders[0].id, parse_entry_id(&folder).unwrap());
+    }
+
+    #[test]
+    fn an_import_falls_back_to_a_fresh_id_where_the_vault_holds_the_file_s() {
+        // Both services run on the same rng seed, so they hand out the same ids in the same
+        // order: the receiver's first entry sits under the id the file's first account carries.
+        let (mut sender, _, _) = unlocked();
+        sender.add_entry(totp_request("a")).unwrap();
+        let file = sender
+            .export_vault(PASSWORD, EXPORT_PASSWORD, false, false, KdfParams::MINIMUM)
+            .unwrap();
+
+        let (mut receiver, _, _) = unlocked();
+        let mut other = totp_request("b");
+        // A different secret, so nothing in the vault matches the file's account by content —
+        // only the id collides, and the import has to fall back to a fresh one.
+        other.secret_base32 = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJR".into();
+        let taken = receiver.add_entry(other).unwrap();
+        let preview = receiver
+            .import_export_preview(&file, EXPORT_PASSWORD)
+            .unwrap();
+        assert_eq!(preview.items[0].status, ImportStatus::New);
+        receiver
+            .import_apply(accept_defaults(&preview), Vec::new())
+            .unwrap();
+
+        let data = receiver.session.data().unwrap();
+        assert_eq!(data.entries.len(), 2);
+        let imported = data
+            .entries
+            .iter()
+            .find(|entry| entry.account == "a")
+            .unwrap();
+        assert_ne!(imported.id, parse_entry_id(&taken).unwrap());
+    }
+
+    #[test]
+    fn an_export_preview_lists_its_sync_targets_and_says_which_it_can_reach() {
+        let (mut sender, _, _) = unlocked();
+        sender.add_entry(totp_request("a")).unwrap();
+        turned_on(&mut sender, "Work");
+        let file = sender
+            .export_vault(PASSWORD, EXPORT_PASSWORD, false, true, KdfParams::MINIMUM)
+            .unwrap();
+
+        let (mut receiver, _, _) = unlocked();
+        let preview = receiver
+            .import_export_preview(&file, EXPORT_PASSWORD)
+            .unwrap();
+        assert_eq!(preview.syncs.len(), 1);
+        assert_eq!(preview.syncs[0].name, "Work");
+        // The target's own place ("/nowhere") cannot be reached on this machine.
+        assert!(!preview.syncs[0].reachable);
+        assert_eq!(preview.syncs[0].location, "");
+        assert!(!preview.syncs[0].held);
+        // Showing the targets changed nothing in the vault.
+        assert_eq!(receiver.session.data().unwrap().syncs.len(), 0);
+    }
+
+    #[test]
+    fn a_target_the_vault_already_holds_is_shown_as_held() {
+        let (mut sender, _, _) = unlocked();
+        turned_on(&mut sender, "Work");
+        sender.add_entry(totp_request("a")).unwrap();
+        let file = sender
+            .export_vault(PASSWORD, EXPORT_PASSWORD, false, true, KdfParams::MINIMUM)
+            .unwrap();
+
+        let (mut receiver, _, _) = unlocked();
+        let first = receiver
+            .import_export_preview(&file, EXPORT_PASSWORD)
+            .unwrap();
+        assert!(!first.syncs[0].held);
+        receiver
+            .import_apply(accept_defaults(&first), Vec::new())
+            .unwrap();
+
+        // The receiver now holds the file's target, so a second preview shows it as held.
+        let second = receiver
+            .import_export_preview(&file, EXPORT_PASSWORD)
+            .unwrap();
+        assert!(second.syncs[0].held);
+    }
+
+    #[test]
+    fn an_export_import_skips_a_target_and_keeps_no_record_for_it() {
+        let (mut sender, _, _) = unlocked();
+        let work = turned_on(&mut sender, "Work");
+        let folder = sender.add_folder(work_folder()).unwrap();
+        sender
+            .session
+            .place_folder(parse_entry_id(&folder).unwrap(), Placement::Target(work))
+            .unwrap();
+        sender.add_entry(totp_request("a")).unwrap();
+        let file = sender
+            .export_vault(PASSWORD, EXPORT_PASSWORD, true, true, KdfParams::MINIMUM)
+            .unwrap();
+
+        let (mut receiver, _, _) = unlocked();
+        let preview = receiver
+            .import_export_preview(&file, EXPORT_PASSWORD)
+            .unwrap();
+        let sync_id = preview.syncs[0].sync_id.clone();
+        receiver
+            .import_apply(
+                accept_defaults(&preview),
+                vec![ImportSyncChoice {
+                    sync_id,
+                    adopt: false,
+                }],
+            )
+            .unwrap();
+
+        let data = receiver.session.data().unwrap();
+        // The target was not adopted.
+        assert_eq!(data.syncs.len(), 0);
+        // The folder is still imported, but the file's placement into the skipped target did not
+        // land: it is not kept in that target.
+        let placed = data
+            .folders
+            .iter()
+            .find(|found| found.name == "Work")
+            .unwrap();
+        assert_ne!(
+            data.placements.get(&placed.id),
+            Some(&Placement::Target(work))
+        );
+    }
+
+    #[test]
+    fn choosing_a_file_for_an_import_target_needs_an_unlocked_vault() {
+        let (mut locked, _, _) = service();
+        let id = "07".repeat(16);
+        assert_eq!(
+            locked
+                .import_sync_file_chosen(&id, std::path::PathBuf::from("/x.mfasync"))
+                .unwrap_err()
+                .code,
+            IpcErrorCode::Locked
+        );
+    }
+
+    #[test]
+    fn an_export_import_refuses_a_chosen_file_that_is_not_this_syncs() {
+        let (mut sender, _, _) = unlocked();
+        turned_on(&mut sender, "Work");
+        sender.add_entry(totp_request("a")).unwrap();
+        let file = sender
+            .export_vault(PASSWORD, EXPORT_PASSWORD, false, true, KdfParams::MINIMUM)
+            .unwrap();
+
+        let (mut receiver, _, _) = unlocked();
+        let preview = receiver
+            .import_export_preview(&file, EXPORT_PASSWORD)
+            .unwrap();
+        let sync_id = preview.syncs[0].sync_id.clone();
+        // A file that exists but holds something else, not a sync file of this target.
+        let wrong = std::env::temp_dir().join("mfa-provider-test-not-a-sync-file.mfasync");
+        std::fs::write(&wrong, b"this is not a sync file").unwrap();
+        receiver
+            .import_sync_file_chosen(&sync_id, wrong.clone())
+            .unwrap();
+
+        // The bad choice refuses the whole import: the target is not adopted and the account is
+        // not added, because the chosen file is checked before anything is applied.
+        assert!(
+            receiver
+                .import_apply(
+                    accept_defaults(&preview),
+                    vec![ImportSyncChoice {
+                        sync_id,
+                        adopt: true
+                    }],
+                )
+                .is_err()
+        );
+        let data = receiver.session.data().unwrap();
+        assert_eq!(data.syncs.len(), 0);
+        assert_eq!(data.entries.len(), 0);
+        let _ = std::fs::remove_file(&wrong);
     }
 }

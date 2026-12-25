@@ -10,4 +10,9 @@ position: number, otp_type: string, issuer: string, account: string, status: Imp
 /**
  * The vault entry or earlier line it matches, by name only.
  */
-matches: string | null, can_replace: boolean, default_decision: ImportDecision, };
+matches: string | null, can_replace: boolean, default_decision: ImportDecision, 
+/**
+ * The file's folder this account sits in, by index into `ImportPreview::folders`; only
+ * the export file carries folders (ADR-0052).
+ */
+folder: number | null, };

@@ -208,6 +208,16 @@ describe("OpenVault import", () => {
   });
 });
 
+describe("OpenVault export", () => {
+  it("opens the export screen and returns to the list", async () => {
+    open();
+    await chooseFromMenu("Export");
+    expect(await screen.findByRole("region", { name: "Export" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText(/GitHub/)).toBeInTheDocument();
+  });
+});
+
 describe("OpenVault side menu", () => {
   it("keeps Lock at the top of the app, outside the menu", async () => {
     open();
@@ -223,7 +233,7 @@ describe("OpenVault side menu", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Menu" }));
     const menu = await screen.findByRole("navigation", { name: "Menu" });
     const names = within(menu).getAllByRole("button").map((button) => button.textContent);
-    expect(names).toEqual(["Import", "Sync", "History", "Settings", "About"]);
+    expect(names).toEqual(["Import", "Export", "Sync", "History", "Settings", "About"]);
   });
 
   it("opens the history from the menu", async () => {

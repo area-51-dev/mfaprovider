@@ -1,17 +1,17 @@
-import { ArrowLeft, Pencil } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowLeft, Pencil, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/notice";
 import { FolderBadge } from "@/features/folders/looks";
 import { FolderCard } from "@/features/folders/FolderCard";
-import { foldersSharingAName } from "@/features/folders/same-name";
 import { useSyncTargets } from "@/features/sync/useSyncTargets";
 import { useApi } from "@/ipc/api-context";
-import type { EntryView } from "@/ipc/client";
+import { IpcCallError, type EntryView } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
 import type { FolderView } from "@/ipc/generated/FolderView";
+import type { LookAlikesView } from "@/ipc/generated/LookAlikesView";
 import { useBack } from "@/lib/use-back";
 import { cn } from "@/lib/utils";
 
@@ -71,17 +71,61 @@ export function EntryList({
   const [openId, setOpenId] = openFolder ?? ownFolder;
   /** The ids chosen so far; `null` when not selecting. */
   const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
+  /** What the doubles lookup found; the marks on the cards and the warning share it. */
+  const [doubles, setDoubles] = useState<LookAlikesView | null>(null);
+  /** Why the doubles lookup could not run, if it could not; shown so a failure is never silent. */
+  const [doublesError, setDoublesError] = useState<string | null>(null);
+  /** The account the same-code view is anchored on; `null` when the list shows its usual shape. */
+  const [sameKeyCode, setSameKeyCode] = useState<string | null>(null);
 
   const tags = useMemo(() => allTags(entries ?? []), [entries]);
   const folderNames = useMemo(
     () => new Map(folders.map((folder) => [folder.id, folder.name])),
     [folders],
   );
+  const sameCodeGroups = useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const group of doubles?.accounts ?? []) {
+      const ids = group.map((member) => member.id);
+      for (const id of ids) groups.set(id, ids);
+    }
+    return groups;
+  }, [doubles]);
+  /** The anchored account's group, re-derived from the current doubles, so the view heals itself. */
+  const sameGroup = sameKeyCode === null ? null : sameCodeGroups.get(sameKeyCode) ?? null;
   // A folder that is gone (deleted on another device) closes itself.
   const open = folders.find((folder) => folder.id === openId) ?? null;
   useBack(open === null ? null : () => setOpenId(null));
   const { hideCodes, twoColumns } = loadSettings();
   const searching = query.trim() !== "" || tag !== null;
+
+  // One lookup feeds the marks on the cards and the warning, so the two can never disagree.
+  useEffect(() => {
+    let current = true;
+    api.lookAlikes().then(
+      (result) => {
+        if (current) {
+          setDoubles(result);
+          setDoublesError(null);
+        }
+      },
+      (failure) => {
+        if (current) {
+          // The doubles lookup only ever reports names and ids, so its failure text is safe to show.
+          setDoublesError(
+            failure instanceof IpcCallError
+              ? describeError(failure)
+              : failure instanceof Error
+                ? failure.message
+                : String(failure),
+          );
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, entries, folders]);
 
   async function run(action: () => Promise<unknown>, success?: string) {
     try {
@@ -126,8 +170,6 @@ export function EntryList({
   const overFolder = over && "folderId" in over ? over.folderId : undefined;
   const overEntry = over && "entryId" in over ? over.entryId : undefined;
 
-  const twins = !searching && open === null ? foldersSharingAName(folders) : null;
-
   if (entries === null) {
     return error ? (
       <Notice tone="error">
@@ -141,16 +183,26 @@ export function EntryList({
   const found = searching ? filterEntries(entries, query, tag, folderNames) : null;
   const foundFolders = searching && tag === null ? filterFolders(folders, query) : [];
   const visible =
-    found ??
-    entries.filter((entry) =>
-      open === null
-        ? entry.folder_id === null || !folderNames.has(entry.folder_id)
-        : entry.folder_id === open.id,
-    );
+    sameGroup !== null
+      ? entries.filter((entry) => sameGroup.includes(entry.id))
+      : found ??
+        entries.filter((entry) =>
+          open === null
+            ? entry.folder_id === null || !folderNames.has(entry.folder_id)
+            : entry.folder_id === open.id,
+        );
 
   /** The name of the folder an account is in, if that folder exists. */
   const folderOf = (entry: EntryView) =>
     entry.folder_id === null ? undefined : folderNames.get(entry.folder_id);
+
+  /** Shows every account that holds the code of the marked one, wherever the list was. */
+  function showSameCode(entryId: string) {
+    setSameKeyCode(entryId);
+    setQuery("");
+    setTag(null);
+    setOpenId(null);
+  }
 
   function toggleSelected(id: string) {
     setSelection((current) => {
@@ -188,10 +240,16 @@ export function EntryList({
 
   function rows() {
     return visible.map((entry) => {
+      const group = sameCodeGroups.get(entry.id);
       return (
         <EntryRow
           key={entry.id}
           entry={entry}
+          sameCode={
+            group === undefined
+              ? undefined
+              : { count: group.length, onShow: () => showSameCode(entry.id) }
+          }
           folderName={
             searching && entry.folder_id !== null ? folderNames.get(entry.folder_id) : undefined
           }
@@ -231,6 +289,9 @@ export function EntryList({
     if (searching) {
       return "No account matches.";
     }
+    if (sameGroup !== null) {
+      return "No account holds this code any more.";
+    }
     if (open !== null) {
       return "No accounts in this folder yet. Open an account and choose this folder for it.";
     }
@@ -240,7 +301,7 @@ export function EntryList({
   const empty =
     visible.length === 0 &&
     foundFolders.length === 0 &&
-    (searching || open !== null || folders.length === 0);
+    (searching || open !== null || sameGroup !== null || folders.length === 0);
 
   return (
     <section aria-label="Accounts" className="flex flex-col gap-3">
@@ -250,13 +311,19 @@ export function EntryList({
           aria-label="Search accounts"
           placeholder="Search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setSameKeyCode(null);
+          }}
         />
         <select
           aria-label="Filter by tag"
           className="rounded-md border bg-background px-2"
           value={tag ?? ""}
-          onChange={(event) => setTag(event.target.value === "" ? null : event.target.value)}
+          onChange={(event) => {
+            setTag(event.target.value === "" ? null : event.target.value);
+            setSameKeyCode(null);
+          }}
         >
           <option value="">All tags</option>
           {tags.map((name) => (
@@ -278,6 +345,11 @@ export function EntryList({
       {error && (
         <Notice tone="error">
           {error}
+        </Notice>
+      )}
+      {doublesError && (
+        <Notice tone="error">
+          Could not check the list for duplicates: {doublesError}
         </Notice>
       )}
       <div className="min-h-7">{notice && <Notice tone="success" compact>{notice}</Notice>}</div>
@@ -309,23 +381,29 @@ export function EntryList({
           </Button>
         </div>
       )}
-      {!searching && open === null && (
+      {!searching && open === null && sameGroup === null && (
         <Button variant="outline" className="self-start" onClick={() => onEditFolder(null)}>
           New folder
         </Button>
       )}
-      {!searching && open === null && (
+      {!searching && open === null && sameGroup === null && (
         <LookAlikesNotice
-          entries={entries}
-          folders={folders}
+          found={doubles}
           onDelete={deleteLookAlikes}
+          onMerge={(id) => {
+            const folder = folders.find((candidate) => candidate.id === id);
+            if (folder) onEditFolder(folder, true);
+          }}
         />
       )}
-      {twins && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
-          <span>Two folders are called {twins.first.name}.</span>
-          <Button size="sm" variant="outline" onClick={() => onEditFolder(twins.later, true)}>
-            Merge them…
+      {sameGroup !== null && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-600 p-3 text-sm">
+          <TriangleAlert className="size-4 shrink-0 text-amber-600" />
+          <p className="min-w-0 flex-1">
+            Showing {sameGroup.length} accounts that hold the same code.
+          </p>
+          <Button size="sm" variant="outline" onClick={() => setSameKeyCode(null)}>
+            Show all accounts
           </Button>
         </div>
       )}
@@ -348,6 +426,7 @@ export function EntryList({
                 />
               ))
             : open === null &&
+              sameGroup === null &&
               folders.map((folder) => (
                 <FolderCard
                   key={folder.id}

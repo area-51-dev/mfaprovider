@@ -151,12 +151,16 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
 
     pub fn preview_folder_merge(
         &mut self,
-        source: &str,
+        sources: &[String],
         into: &str,
     ) -> Result<FolderMergeView, IpcError> {
+        let sources = sources
+            .iter()
+            .map(|id| parse_entry_id(id))
+            .collect::<Result<Vec<_>, _>>()?;
         let plan = self
             .session
-            .plan_folder_merge(parse_entry_id(source)?, parse_entry_id(into)?)?;
+            .plan_folder_merge(&sources, parse_entry_id(into)?)?;
         let texts = |ids: &[EntryId]| ids.iter().map(EntryId::to_string).collect();
         Ok(FolderMergeView {
             accounts_moved: u32::try_from(plan.accounts_moved).unwrap_or(u32::MAX),
@@ -169,8 +173,8 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
     pub fn look_alikes(&mut self) -> Result<LookAlikesView, IpcError> {
         self.require_unlocked()?;
         let data = self.session.data()?;
-        let found = data.look_alikes();
-        let older_copies = data.older_exact_copies();
+        let found = data.look_alikes(&self.registry);
+        let older_copies = data.older_exact_copies(&self.registry);
         let folder_name = |id: EntryId| {
             data.folders
                 .iter()
@@ -226,20 +230,24 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         })
     }
 
-    /// Merges `source` into `into`; `drop` names the look-alikes the person chose to delete.
+    /// Merges `sources` into `into`; `drop` names the look-alikes the person chose to delete.
     pub fn merge_folders(
         &mut self,
-        source: &str,
+        sources: &[String],
         into: &str,
         drop: &[String],
     ) -> Result<(), IpcError> {
+        let sources = sources
+            .iter()
+            .map(|id| parse_entry_id(id))
+            .collect::<Result<Vec<_>, _>>()?;
         let drop = drop
             .iter()
             .map(|id| parse_entry_id(id))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(self
             .session
-            .merge_folders(parse_entry_id(source)?, parse_entry_id(into)?, &drop)?)
+            .merge_folders(&sources, parse_entry_id(into)?, &drop)?)
     }
 
     /// Keeps a folder, with everything in it, in the file of a sync target, or on this device
@@ -421,11 +429,17 @@ mod tests {
             .put_entry_in_folder(&other_name, Some(&goes))
             .unwrap();
 
-        let plan = service.preview_folder_merge(&goes, &stays).unwrap();
+        let plan = service
+            .preview_folder_merge(std::slice::from_ref(&goes), &stays)
+            .unwrap();
         assert_eq!(plan.accounts_moved, 1);
         assert_eq!(plan.similar.len(), 1);
         service
-            .merge_folders(&goes, &stays, std::slice::from_ref(&other_name))
+            .merge_folders(
+                std::slice::from_ref(&goes),
+                &stays,
+                std::slice::from_ref(&other_name),
+            )
             .unwrap();
 
         assert_eq!(service.list_folders().unwrap().len(), 1);
@@ -439,9 +453,30 @@ mod tests {
         let (mut service, _, _) = unlocked();
         let folder = service.add_folder(work()).unwrap();
 
-        let refused = service.preview_folder_merge(&folder, &folder);
+        let refused = service.preview_folder_merge(std::slice::from_ref(&folder), &folder);
 
         assert_eq!(refused.unwrap_err().code, IpcErrorCode::InvalidInput);
+    }
+
+    #[test]
+    fn a_group_of_folders_merges_into_one_in_a_single_call() {
+        let (mut service, _, _) = unlocked();
+        let (stays, goes, also) = (
+            service.add_folder(work()).unwrap(),
+            service.add_folder(work()).unwrap(),
+            service.add_folder(work()).unwrap(),
+        );
+        let kept = service.add_entry(totp_request("a")).unwrap();
+        service.put_entry_in_folder(&kept, Some(&stays)).unwrap();
+
+        let plan = service
+            .preview_folder_merge(&[goes.clone(), also.clone()], &stays)
+            .unwrap();
+        assert_eq!(plan.accounts_moved, 0);
+        service.merge_folders(&[goes, also], &stays, &[]).unwrap();
+
+        assert_eq!(service.list_folders().unwrap().len(), 1);
+        assert_eq!(service.list_entries().unwrap().len(), 1);
     }
 
     #[test]

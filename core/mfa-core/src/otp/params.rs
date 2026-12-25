@@ -66,14 +66,14 @@ pub enum ParamError {
     },
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Value {
     Integer(u64),
     Choice(&'static str),
 }
 
 /// Parameters validated against a schema, with defaults applied.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Resolved(BTreeMap<&'static str, Value>);
 
 impl Resolved {

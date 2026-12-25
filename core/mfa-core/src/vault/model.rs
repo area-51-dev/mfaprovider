@@ -140,10 +140,11 @@ pub struct VaultData {
     pub unknown_items: Vec<Value>,
     pub tombstones: Vec<Tombstone>,
     /// This device's sync targets, one per sync file it has joined (ADR-0034); empty while sync
-    /// is off. Never shared.
+    /// is off. Never shared, except in an export the person chooses (ADR-0052).
     pub syncs: Vec<SyncState>,
-    /// Where this device keeps records the user has placed (ADR-0034); never shared. A record
-    /// inside a folder follows the folder unless it has a place of its own.
+    /// Where this device keeps records the user has placed (ADR-0034); never shared, except in
+    /// an export the person chooses (ADR-0052). A record inside a folder follows the folder
+    /// unless it has a place of its own.
     pub placements: BTreeMap<EntryId, Placement>,
     /// What happened on this device (ADR-0043); never shared.
     pub history: super::history::History,

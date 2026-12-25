@@ -8,7 +8,6 @@ import type { FolderView } from "@/ipc/generated/FolderView";
 import { fakeApi } from "@/test/fake-api";
 
 import { MergeFolder } from "./MergeFolder";
-import { foldersSharingAName } from "./same-name";
 
 const folder = (id: string, name: string): FolderView => ({
   id,
@@ -34,11 +33,12 @@ const entry = (id: string, issuer: string, notes: string): EntryView => ({
   code: { state: "ready", text: "482913", period_seconds: 30, seconds_remaining: 12 },
 });
 
-function open() {
+function open(
+  folders: FolderView[] = [folder("games", "Games"), folder("a", "Work"), folder("b", "work ")],
+  opened: FolderView = folder("b", "work "),
+) {
   const api = fakeApi({
-    listFolders: vi
-      .fn()
-      .mockResolvedValue([folder("games", "Games"), folder("a", "Work"), folder("b", "work ")]),
+    listFolders: vi.fn().mockResolvedValue(folders),
     listEntries: vi
       .fn()
       .mockResolvedValue([entry("1", "Old", "first"), entry("2", "New", "second")]),
@@ -49,7 +49,7 @@ function open() {
   const onDone = vi.fn();
   render(
     <ApiContext.Provider value={api}>
-      <MergeFolder folder={folder("b", "work ")} onDone={onDone} onCancel={vi.fn()} />
+      <MergeFolder folder={opened} onDone={onDone} onCancel={vi.fn()} />
     </ApiContext.Provider>,
   );
   return { api, onDone, user: userEvent.setup() };
@@ -59,7 +59,7 @@ describe("merging folders", () => {
   it("offers the folder with the same name first and previews it", async () => {
     const { api } = open();
     expect(await screen.findByText(/2 accounts will move into Work/)).toBeInTheDocument();
-    expect(api.previewFolderMerge).toHaveBeenCalledWith("b", "a");
+    expect(api.previewFolderMerge).toHaveBeenCalledWith(["b"], "a");
     expect(api.mergeFolders).not.toHaveBeenCalled();
   });
 
@@ -70,15 +70,45 @@ describe("merging folders", () => {
 
     await user.click(screen.getByRole("button", { name: "Merge folders" }));
 
-    expect(api.mergeFolders).toHaveBeenCalledWith("b", "a", ["2"]);
+    expect(api.mergeFolders).toHaveBeenCalledWith(["b"], "a", ["2"]);
     await waitFor(() => expect(onDone).toHaveBeenCalled());
   });
-});
 
-describe("finding folders that share a name", () => {
-  it("ignores case and spaces, and finds nothing among different names", () => {
-    const pair = foldersSharingAName([folder("a", "Work"), folder("b", "work ")]);
-    expect([pair?.first.id, pair?.later.id]).toEqual(["a", "b"]);
-    expect(foldersSharingAName([folder("a", "Work"), folder("g", "Games")])).toBeNull();
+  it("lists every folder of the name and merges them all into the one that stays", async () => {
+    const { api, user } = open(
+      [folder("a", "Work"), folder("b", "work "), folder("c", "WORK"), folder("g", "Games")],
+      folder("b", "work "),
+    );
+
+    await screen.findByRole("heading", { name: /Merge 3 folders named/ });
+    expect(screen.getByText(/These 3 folders are called/)).toBeInTheDocument();
+    expect(screen.getByText(/Work — 1 account \(stays\)/)).toBeInTheDocument();
+    expect(screen.getAllByText(/\(merged in\)/)).toHaveLength(2);
+    expect(api.previewFolderMerge).toHaveBeenCalledWith(["b", "c"], "a");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Merge folders" })).toBeEnabled(),
+    );
+    await user.click(screen.getByRole("button", { name: "Merge folders" }));
+    expect(api.mergeFolders).toHaveBeenCalledWith(["b", "c"], "a", []);
+  });
+
+  it("takes the whole group when a folder of another name stays", async () => {
+    const { api, user } = open(
+      [folder("a", "Work"), folder("b", "work "), folder("g", "Games")],
+      folder("b", "work "),
+    );
+
+    await screen.findByRole("heading", { name: /Merge 2 folders named/ });
+    await user.selectOptions(screen.getByLabelText("Folder that stays"), "g");
+    await waitFor(() =>
+      expect(api.previewFolderMerge).toHaveBeenLastCalledWith(["b", "a"], "g"),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Merge folders" })).toBeEnabled(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Merge folders" }));
+    expect(api.mergeFolders).toHaveBeenCalledWith(["b", "a"], "g", []);
   });
 });

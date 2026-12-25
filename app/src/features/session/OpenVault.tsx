@@ -1,4 +1,4 @@
-import { Download, History as HistoryIcon, Info, Lock, Menu, RefreshCw, Settings } from "lucide-react";
+import { Download, History as HistoryIcon, Info, Lock, Menu, RefreshCw, Settings, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { BackButton } from "@/components/BackButton";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { AddAccountScreen } from "@/features/entries/AddAccountScreen";
 import { EntryForm, type StartWith } from "@/features/entries/EntryForm";
 import { EntryList } from "@/features/entries/EntryList";
+import { ExportScreen } from "@/features/export/ExportScreen";
 import { FolderForm } from "@/features/folders/FolderForm";
 import { HistoryScreen } from "@/features/history/HistoryScreen";
 import { ImportScreen } from "@/features/import/ImportScreen";
@@ -33,6 +34,7 @@ type View =
   | { kind: "edit"; entry: EntryView; startWith?: StartWith }
   | { kind: "folder"; folder: FolderView | null; startMerging?: boolean }
   | { kind: "import" }
+  | { kind: "export" }
   | { kind: "about" }
   | { kind: "sync" }
   | { kind: "history"; since?: number }
@@ -83,6 +85,8 @@ export function OpenVault({
         return <AboutScreen />;
       case "import":
         return <ImportScreen onClose={backToList} />;
+      case "export":
+        return <ExportScreen onClose={backToList} />;
       case "sync":
         return <SyncScreen onClose={backToList} />;
       case "history":
@@ -159,6 +163,7 @@ export function OpenVault({
           onClose={() => setMenuOpen(false)}
           items={[
             { label: "Import", icon: Download, onSelect: () => goTo({ kind: "import" }) },
+            { label: "Export", icon: Upload, onSelect: () => goTo({ kind: "export" }) },
             { label: "Sync", icon: RefreshCw, onSelect: () => goTo({ kind: "sync" }) },
             { label: "History", icon: HistoryIcon, onSelect: () => goTo({ kind: "history" }) },
             { label: "Settings", icon: Settings, onSelect: () => goTo({ kind: "settings" }) },

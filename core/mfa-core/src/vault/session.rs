@@ -10,11 +10,12 @@ use super::codes::EntryCode;
 use super::container::{self, OpenedVault, VAULT_KEY_LENGTH};
 use super::entries::{EntryChanges, EntryError, ImportOp, NewEntry};
 use super::error::VaultError;
+use super::export::{plan_export_folders, write_export, ExportOptions, PlannedFolder, SyncImport};
 use super::folder_merge::FolderMergePlan;
 use super::folders::{FolderChanges, NewFolder};
 use super::history::EventKind;
 use super::kdf::KdfParams;
-use super::model::{EntryId, Placement, VaultData};
+use super::model::{EntryId, Folder, Placement, VaultData};
 use super::rng::Rng;
 use super::storage::{Storage, StorageError};
 use crate::otp::OtpRegistry;
@@ -320,6 +321,73 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         })
     }
 
+    /// Plans where the folders of an export file land (ADR-0052): matched by name under the
+    /// same parent, created when missing, and the file's ids are never reused.
+    ///
+    /// # Errors
+    /// [`SessionError::Locked`], or the plan's own validation errors.
+    pub fn plan_export_import(
+        &mut self,
+        file_folders: &[Folder],
+    ) -> Result<Vec<PlannedFolder>, SessionError> {
+        self.enforce_idle_timeout();
+        let unlocked = self.unlocked.as_ref().ok_or(SessionError::Locked)?;
+        Ok(plan_export_folders(file_folders, &unlocked.data, || {
+            EntryId::random(&mut self.rng)
+        })?)
+    }
+
+    /// Applies an export import (ADR-0052) as one change and one history entry: the folders to
+    /// create, the account ops, the folders the added accounts land in, and the sync targets
+    /// the file carries.
+    ///
+    /// # Errors
+    /// As [`VaultData::import_export`], plus those of [`VaultSession::try_edit`].
+    pub fn import_export(
+        &mut self,
+        creates: Vec<(EntryId, NewFolder)>,
+        ops: Vec<ImportOp>,
+        placements: Vec<(EntryId, EntryId)>,
+        sync: SyncImport,
+        registry: &OtpRegistry,
+    ) -> Result<(), SessionError> {
+        let now = self.clock.unix_ms();
+        let folder_count = creates.len();
+        let added = ops
+            .iter()
+            .filter(|op| matches!(op, ImportOp::Add { .. }))
+            .count();
+        let replaced = ops.len() - added;
+        self.try_edit(|data| {
+            let adopted = sync
+                .syncs
+                .iter()
+                .filter(|state| {
+                    !data.syncs.iter().any(|existing| existing.sync_id == state.sync_id)
+                })
+                .count();
+            data.import_export(creates, ops, placements, sync, registry, now)?;
+            let folders = if folder_count == 0 {
+                String::new()
+            } else {
+                format!("{folder_count} folders, ")
+            };
+            let syncs = if adopted == 0 {
+                String::new()
+            } else {
+                format!("; {adopted} sync targets adopted")
+            };
+            data.note(
+                now,
+                EventKind::Account,
+                format!(
+                    "Imported from an export file: {folders}{added} added, {replaced} replaced{syncs}"
+                ),
+            );
+            Ok(())
+        })
+    }
+
     /// # Errors
     /// As [`VaultData::edit_entry`], plus those of [`VaultSession::edit`].
     pub fn edit_entry(
@@ -403,29 +471,37 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
     /// As [`VaultData::plan_folder_merge`]; or the vault is locked.
     pub fn plan_folder_merge(
         &mut self,
-        source: EntryId,
+        sources: &[EntryId],
         into: EntryId,
     ) -> Result<FolderMergePlan, SessionError> {
-        Ok(self.data()?.plan_folder_merge(source, into)?)
+        Ok(self.data()?.plan_folder_merge(sources, into)?)
     }
 
     /// # Errors
     /// As [`VaultData::merge_folders`], plus those of [`VaultSession::edit`].
     pub fn merge_folders(
         &mut self,
-        source: EntryId,
+        sources: &[EntryId],
         into: EntryId,
         drop: &[EntryId],
     ) -> Result<(), SessionError> {
         let now = self.clock.unix_ms();
         self.try_edit_drawing(|data, rng| {
-            let (from, to) = (data.folder_label(source), data.folder_label(into));
-            data.merge_folders(source, into, drop, now, rng)?;
-            data.note(
-                now,
-                EventKind::Folder,
-                format!("Merged folder {from} into {to}"),
-            );
+            if sources.is_empty() {
+                return Ok(());
+            }
+            let to = data.folder_label(into);
+            let note = if sources.len() == 1 {
+                format!(
+                    "Merged folder {} into {}",
+                    data.folder_label(sources[0]),
+                    to
+                )
+            } else {
+                format!("Merged {} folders into {}", sources.len(), to)
+            };
+            data.merge_folders(sources, into, drop, now, rng)?;
+            data.note(now, EventKind::Folder, note);
             Ok(())
         })
     }
@@ -558,6 +634,44 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         Ok(())
     }
 
+    /// Writes an export file (ADR-0052): the accounts of the vault, and with `options` the
+    /// folders, sealed with `export_password`. The device password is asked again, so an
+    /// unlocked but unattended session cannot hand out seeds. Nothing of this device (sync
+    /// targets and keys, placements, history) is written, and the vault file itself is not
+    /// touched.
+    ///
+    /// # Errors
+    /// [`SessionError::Locked`]; [`SessionError::WeakPassword`] when `export_password` is too
+    /// easy to guess; [`VaultError::UnwrapFailed`] when `device_password` is wrong (nothing is
+    /// written); key derivation errors.
+    pub fn export(
+        &mut self,
+        device_password: &str,
+        export_password: &str,
+        options: ExportOptions,
+        params: KdfParams,
+    ) -> Result<Vec<u8>, SessionError> {
+        self.enforce_idle_timeout();
+        if self.unlocked.is_none() {
+            return Err(SessionError::Locked);
+        }
+        check_strength(export_password)?;
+        let file = self.storage.read()?.ok_or(SessionError::NoVault)?;
+        container::open(device_password, &file)?;
+        let written = {
+            let unlocked = self.unlocked.as_ref().ok_or(SessionError::Locked)?;
+            write_export(
+                &unlocked.data,
+                options,
+                export_password,
+                params,
+                &mut self.rng,
+            )?
+        };
+        self.record_activity();
+        Ok(written)
+    }
+
     /// Changes the device password. The current password is checked again, so an unlocked
     /// but unattended session cannot silently change it. The vault gets a new key and
     /// everything is encrypted again, so an older copy and its password open nothing written
@@ -633,8 +747,9 @@ fn check_strength(password: &str) -> Result<(), SessionError> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::model::Extra;
     use super::super::storage::MemoryStorage;
-    use super::super::test_support::{entry, CountingRng, FakeClock};
+    use super::super::test_support::{entry, id, CountingRng, FakeClock};
     use super::*;
 
     type TestSession = VaultSession<MemoryStorage, FakeClock, CountingRng>;
@@ -1034,6 +1149,232 @@ mod tests {
 
     fn registry() -> OtpRegistry {
         OtpRegistry::with_builtins()
+    }
+
+    const EXPORT_PASSWORD: &str = "an export password 123";
+
+    fn exported(session: &mut TestSession) -> Vec<u8> {
+        session
+            .export(
+                PASSWORD,
+                EXPORT_PASSWORD,
+                ExportOptions {
+                    folders: true,
+                    sync: false,
+                },
+                kdf(),
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn an_export_is_a_file_the_export_password_opens() {
+        use super::super::export::read_export;
+        let (mut session, _, _) = created(LockPolicy::default());
+        session.add_entry(new_totp("a"), &registry()).unwrap();
+        let read = read_export(EXPORT_PASSWORD, &exported(&mut session)).unwrap();
+        assert_eq!(read.entries.len(), 1);
+        assert_eq!(read.entries[0].account, "a");
+    }
+
+    #[test]
+    fn an_export_asks_the_device_password_again() {
+        let (mut session, _, _) = created(LockPolicy::default());
+        assert_eq!(
+            session.export(
+                "wrong device password",
+                EXPORT_PASSWORD,
+                ExportOptions {
+                    folders: true,
+                    sync: false,
+                },
+                kdf()
+            ),
+            Err(SessionError::Vault(VaultError::UnwrapFailed))
+        );
+    }
+
+    #[test]
+    fn a_weak_export_password_is_refused() {
+        let (mut session, _, _) = created(LockPolicy::default());
+        assert_eq!(
+            session.export(
+                PASSWORD,
+                "short",
+                ExportOptions {
+                    folders: true,
+                    sync: false,
+                },
+                kdf()
+            ),
+            Err(SessionError::WeakPassword)
+        );
+    }
+
+    #[test]
+    fn a_locked_session_exports_nothing() {
+        let (mut session, _, _) = created(LockPolicy::default());
+        session.lock();
+        assert_eq!(
+            session.export(
+                PASSWORD,
+                EXPORT_PASSWORD,
+                ExportOptions {
+                    folders: true,
+                    sync: false,
+                },
+                kdf()
+            ),
+            Err(SessionError::Locked)
+        );
+    }
+
+    #[test]
+    fn exporting_writes_nothing_to_the_vault_file() {
+        let (mut session, storage, _) = created(LockPolicy::default());
+        session.add_entry(new_totp("a"), &registry()).unwrap();
+        session.save().unwrap();
+        let before = storage.bytes();
+        exported(&mut session);
+        assert!(!session.is_dirty());
+        assert_eq!(storage.bytes(), before);
+    }
+
+    fn file_folder(id_number: u8, name: &str, parent: Option<u8>) -> Folder {
+        Folder {
+            id: id(id_number),
+            name: name.into(),
+            color: "blue".into(),
+            icon: "briefcase".into(),
+            parent: parent.map(id),
+            created_at: 0,
+            updated_at: 0,
+            extra: Extra::new(),
+        }
+    }
+
+    #[test]
+    fn the_folder_plan_matches_the_files_folders_against_the_vault() {
+        let (mut session, _, _) = created(LockPolicy::default());
+        session
+            .add_folder(NewFolder {
+                name: "Work".into(),
+                color: "blue".into(),
+                icon: "briefcase".into(),
+                parent: None,
+            })
+            .unwrap();
+        let vault_work = session.data().unwrap().folders[0].id;
+        let file = vec![
+            file_folder(21, "Work", None),
+            file_folder(22, "New", Some(21)),
+        ];
+        let plan = session.plan_export_import(&file).unwrap();
+        assert_eq!(plan[0].target, vault_work);
+        assert_eq!(plan[0].create, None);
+        assert_eq!(plan[1].create.as_ref().unwrap().parent, Some(vault_work));
+        // The file's own id is reused where the vault holds nothing under it (ADR-0052).
+        assert_eq!(plan[1].target, id(22));
+    }
+
+    #[test]
+    fn the_folder_plan_needs_an_unlocked_vault() {
+        let (mut session, _, _) = created(LockPolicy::default());
+        session.lock();
+        assert_eq!(session.plan_export_import(&[]), Err(SessionError::Locked));
+    }
+
+    #[test]
+    fn an_export_import_applies_folders_and_accounts_as_one_change() {
+        let (mut session, _, _) = created(LockPolicy::default());
+        session
+            .import_export(
+                vec![(
+                    id(31),
+                    NewFolder {
+                        name: "Work".into(),
+                        color: "blue".into(),
+                        icon: "briefcase".into(),
+                        parent: None,
+                    },
+                )],
+                vec![ImportOp::Add {
+                    id: id(41),
+                    new: new_totp("a"),
+                }],
+                vec![(id(41), id(31))],
+                SyncImport::default(),
+                &registry(),
+            )
+            .unwrap();
+        let data = session.data().unwrap();
+        assert_eq!(data.folders.len(), 1);
+        assert_eq!(data.entry(id(41)).unwrap().folder, Some(id(31)));
+        let event = data.history.newest_first().next().unwrap();
+        assert_eq!(
+            event.text,
+            "Imported from an export file: 1 folders, 1 added, 0 replaced"
+        );
+    }
+
+    #[test]
+    fn an_export_import_that_adopts_a_target_notes_it() {
+        use crate::vault::test_support::sync_state;
+        let (mut session, _, _) = created(LockPolicy::default());
+        session
+            .import_export(
+                vec![],
+                vec![ImportOp::Add {
+                    id: id(41),
+                    new: new_totp("a"),
+                }],
+                vec![],
+                SyncImport {
+                    syncs: vec![sync_state("somewhere")],
+                    placements: vec![],
+                },
+                &registry(),
+            )
+            .unwrap();
+        let data = session.data().unwrap();
+        assert_eq!(data.syncs.len(), 1);
+        let event = data.history.newest_first().next().unwrap();
+        assert_eq!(
+            event.text,
+            "Imported from an export file: 1 added, 0 replaced; 1 sync targets adopted"
+        );
+    }
+
+    #[test]
+    fn a_refused_export_import_changes_nothing_and_notes_nothing() {
+        let (mut session, _, _) = created(LockPolicy::default());
+        session.add_entry(new_totp("a"), &registry()).unwrap();
+        let history_before = session.data().unwrap().history.len();
+        let existing = session.data().unwrap().entries[0].id;
+        let result = session.import_export(
+            vec![(
+                id(31),
+                NewFolder {
+                    name: "Work".into(),
+                    color: "blue".into(),
+                    icon: "briefcase".into(),
+                    parent: None,
+                },
+            )],
+            // The id of the account that is already there: refused before anything is applied.
+            vec![ImportOp::Add {
+                id: existing,
+                new: new_totp("b"),
+            }],
+            vec![],
+            SyncImport::default(),
+            &registry(),
+        );
+        assert!(result.is_err());
+        let data = session.data().unwrap();
+        assert_eq!(data.folders.len(), 0);
+        assert_eq!(data.entries.len(), 1);
+        assert_eq!(data.history.len(), history_before);
     }
 
     #[test]

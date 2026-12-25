@@ -2,15 +2,14 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiContext } from "@/ipc/api-context";
-import { fakeApi } from "@/test/fake-api";
+import type { LookAlikesView } from "@/ipc/generated/LookAlikesView";
 
 import { LookAlikesNotice } from "./LookAlikesNotice";
 
 const NOW = Date.now();
 const HOURS_AGO = (count: number) => NOW - count * 3_600_000;
 
-const DOUBLED = {
+const DOUBLED: LookAlikesView = {
   folders: [
     [
       { id: "f1", name: "Work", account_count: 3, source: "Private", edited_ms: HOURS_AGO(48) },
@@ -26,7 +25,7 @@ const DOUBLED = {
 };
 
 /** One pair of accounts that differ in their names, so nothing counts as an older exact copy. */
-const RENAMED = {
+const RENAMED: LookAlikesView = {
   folders: [],
   accounts: [
     [
@@ -36,19 +35,11 @@ const RENAMED = {
   ],
 };
 
-function show(found: object) {
-  const api = fakeApi({ lookAlikes: vi.fn().mockResolvedValue(found) });
+function show(found: LookAlikesView | null) {
   const onDelete = vi.fn();
-  render(
-    <ApiContext.Provider value={api}>
-      <LookAlikesNotice
-        entries={[]}
-        folders={[]}
-        onDelete={onDelete}
-      />
-    </ApiContext.Provider>,
-  );
-  return { onDelete, user: userEvent.setup() };
+  const onMerge = vi.fn();
+  render(<LookAlikesNotice found={found} onDelete={onDelete} onMerge={onMerge} />);
+  return { onDelete, onMerge, user: userEvent.setup() };
 }
 
 describe("the look-alike warning", () => {
@@ -56,12 +47,12 @@ describe("the look-alike warning", () => {
     show(DOUBLED);
     const notice = await screen.findByRole("group", { name: "Look-alikes" });
     expect(notice).not.toHaveAttribute("open");
-    expect(notice).toHaveTextContent("Some things are here twice (2)");
+    expect(notice).toHaveTextContent("Some items appear more than once (2)");
   });
 
   it("lists each folder with its accounts and each account with its folder", async () => {
     const { user } = show(DOUBLED);
-    await user.click(await screen.findByText(/Some things are here twice/));
+    await user.click(await screen.findByText(/Some items appear more than once/));
     const notice = screen.getByRole("group", { name: "Look-alikes" });
     expect(notice).toHaveAttribute("open");
     expect(notice).toHaveTextContent("2 folders are called Work");
@@ -72,9 +63,16 @@ describe("the look-alike warning", () => {
     expect(notice).toHaveTextContent("(in no folder, this device only)");
   });
 
+  it("offers to merge a folder group, and not the account group", async () => {
+    const { user, onMerge } = show(DOUBLED);
+    await user.click(await screen.findByText(/Some items appear more than once/));
+    await user.click(screen.getByRole("button", { name: "Merge these folders…" }));
+    expect(onMerge).toHaveBeenCalledExactlyOnceWith("f2");
+  });
+
   it("shows when each double was last edited", async () => {
     const { user } = show(DOUBLED);
-    await user.click(await screen.findByText(/Some things are here twice/));
+    await user.click(await screen.findByText(/Some items appear more than once/));
     const notice = screen.getByRole("group", { name: "Look-alikes" });
     expect(notice).toHaveTextContent("edited 3 days ago");
     expect(notice).toHaveTextContent("edited 1 hour ago");
@@ -82,16 +80,17 @@ describe("the look-alike warning", () => {
     expect(notice).toHaveTextContent("edited 2 hours ago");
   });
 
-  it("shows nothing when nothing is doubled", async () => {
+  it("shows nothing when nothing is doubled, and nothing while the lookup is open", () => {
     show({ folders: [], accounts: [] });
-    await Promise.resolve();
+    expect(screen.queryByRole("group", { name: "Look-alikes" })).not.toBeInTheDocument();
+    show(null);
     expect(screen.queryByRole("group", { name: "Look-alikes" })).not.toBeInTheDocument();
   });
 
   describe("selecting what to delete", () => {
-    async function select(found: object = DOUBLED) {
+    async function select(found: LookAlikesView = DOUBLED) {
       const shown = show(found);
-      await shown.user.click(await screen.findByText(/Some things are here twice/));
+      await shown.user.click(await screen.findByText(/Some items appear more than once/));
       return shown;
     }
     const tick = (user: ReturnType<typeof userEvent.setup>, name: RegExp) =>

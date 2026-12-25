@@ -1,11 +1,16 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiContext, type VaultApi } from "@/ipc/api-context";
-import { IpcCallError, type ImportItemView, type ImportPreview } from "@/ipc/client";
+import {
+  IpcCallError,
+  type ImportItemView,
+  type ImportPreview,
+  type ImportSyncView,
+} from "@/ipc/client";
 import { fakeApi } from "@/test/fake-api";
-import { ZIP_PASSWORD_NAME } from "@/features/credentials/credential-names";
+import { EXPORT_PASSWORD_NAME, ZIP_PASSWORD_NAME } from "@/features/credentials/credential-names";
 
 import { ImportScreen } from "./ImportScreen";
 
@@ -19,12 +24,28 @@ function item(overrides: Partial<ImportItemView> & { item_id: number }): ImportI
     matches: null,
     can_replace: false,
     default_decision: "add",
+    folder: null,
     ...overrides,
   };
 }
 
-function preview(items: ImportItemView[], skipped: ImportPreview["skipped"] = []): ImportPreview {
-  return { items, skipped };
+function preview(
+  items: ImportItemView[],
+  skipped: ImportPreview["skipped"] = [],
+  folders: ImportPreview["folders"] = [],
+  syncs: ImportPreview["syncs"] = [],
+): ImportPreview {
+  return { items, skipped, folders, syncs };
+}
+
+function sync(overrides: Partial<ImportSyncView> & { sync_id: string }): ImportSyncView {
+  return {
+    name: "Sync",
+    location: "",
+    reachable: false,
+    held: false,
+    ...overrides,
+  };
 }
 
 function open(overrides: Partial<VaultApi> = {}) {
@@ -42,14 +63,14 @@ const exportFile = (text = "otpauth://totp/a?secret=ABC\r\n") =>
   new File([text], "export.txt", { type: "text/plain" });
 
 async function pick(file = exportFile()) {
-  await userEvent.upload(await screen.findByLabelText("Choose the export file"), file);
+  await userEvent.upload(await screen.findByLabelText("Choose file"), file);
 }
 
 describe("choosing the file", () => {
   it("announces the file picker, so a phone does not lock on the way there", async () => {
     const { api } = open();
     await screen.findByRole("option", { name: /otpauth/ });
-    await userEvent.click(screen.getByLabelText("Choose the export file"));
+    await userEvent.click(screen.getByRole("button", { name: "Choose file" }));
     expect(api.expectSystemScreen).toHaveBeenCalledTimes(1);
   });
 
@@ -75,7 +96,7 @@ describe("choosing the file", () => {
     });
     await pick();
     expect(await screen.findByRole("alert")).toHaveTextContent("no accounts were found in the file");
-    expect(screen.getByLabelText("Choose the export file")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Choose file" })).toBeEnabled();
   });
 
   it("refuses files over 5 MiB without calling the core", async () => {
@@ -87,7 +108,7 @@ describe("choosing the file", () => {
 
   it("lets the file picker offer text, JSON and ZIP files", async () => {
     open();
-    const accept = (await screen.findByLabelText("Choose the export file")).getAttribute("accept");
+    const accept = (await screen.findByLabelText("Choose file")).getAttribute("accept");
     expect(accept?.split(",")).toEqual(expect.arrayContaining([".txt", ".json", ".zip"]));
   });
 
@@ -152,6 +173,88 @@ describe("a password-protected archive", () => {
   });
 });
 
+describe("this app's export file", () => {
+  const exportPwFile = () => new File([new Uint8Array([1, 2, 3])], "backup.mfaexport");
+
+  it("offers the export file beside the importer formats", async () => {
+    open();
+    expect(
+      await screen.findByRole("option", { name: /This app's export file/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("lets the file picker offer .mfaexport files", async () => {
+    open();
+    const accept = (await screen.findByLabelText("Choose file")).getAttribute("accept");
+    expect(accept?.split(",")).toContain(".mfaexport");
+  });
+
+  it("asks for the export password first, then previews with it", async () => {
+    const importExportPreview = vi.fn().mockResolvedValue(preview([item({ item_id: 0 })]));
+    open({ importExportPreview });
+    await pick(exportPwFile());
+    expect(importExportPreview).not.toHaveBeenCalled();
+    const password = await screen.findByLabelText<HTMLInputElement>("Password of the export file");
+    expect(password.form?.querySelector('input[autocomplete="username"]')).toHaveValue(
+      EXPORT_PASSWORD_NAME,
+    );
+    expect(password).toHaveAttribute("autocomplete", "off");
+    await userEvent.type(password, "the export pw");
+    await userEvent.click(screen.getByRole("button", { name: "Open file" }));
+    expect(importExportPreview).toHaveBeenCalledWith(expect.any(String), "the export pw");
+    expect(await screen.findByRole("region", { name: "Import preview" })).toBeInTheDocument();
+  });
+
+  it("shows the file's folders with the accounts that sit in them", async () => {
+    const importExportPreview = vi.fn().mockResolvedValue(
+      preview(
+        [item({ item_id: 0, account: "in work", folder: 0 }), item({ item_id: 1, account: "loose" })],
+        [],
+        [{ name: "Work", color: "blue", icon: "briefcase", parent: null }],
+      ),
+    );
+    open({ importExportPreview });
+    await pick(exportPwFile());
+    await userEvent.type(
+      await screen.findByLabelText("Password of the export file"),
+      "the export pw",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Open file" }));
+    await screen.findByRole("region", { name: "Import preview" });
+    expect(screen.getByText(/Work — 1 account/)).toBeInTheDocument();
+    expect(screen.getByText(/Outside folders — 1 account/)).toBeInTheDocument();
+    expect(screen.getByText("in work")).toBeInTheDocument();
+    expect(screen.getByText("loose")).toBeInTheDocument();
+    // The folder section collapses and opens again.
+    const section = screen.getByText(/Work — 1 account/).closest("details");
+    expect(section).toHaveAttribute("open");
+    await userEvent.click(screen.getByText(/Work — 1 account/));
+    expect(section).not.toHaveAttribute("open");
+    await userEvent.click(screen.getByText(/Work — 1 account/));
+    expect(section).toHaveAttribute("open");
+  });
+
+  it("switches the format when an .mfaexport file is chosen", async () => {
+    open({ importExportPreview: vi.fn().mockResolvedValue(preview([])) });
+    await pick(exportPwFile());
+    expect((screen.getByLabelText("File format") as HTMLSelectElement).value).toBe("mfa-export");
+  });
+
+  it("keeps asking after a wrong export password, with the reason", async () => {
+    const importExportPreview = vi
+      .fn()
+      .mockRejectedValue(new IpcCallError({ code: "wrong_password", message: null }));
+    open({ importExportPreview });
+    await pick(exportPwFile());
+    await userEvent.type(
+      await screen.findByLabelText("Password of the export file"),
+      "nope{enter}",
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wrong password.");
+    expect(screen.getByLabelText("Password of the export file")).toBeEnabled();
+  });
+});
+
 describe("reviewing and applying", () => {
   const items = [
     item({ item_id: 0, account: "fresh" }),
@@ -178,6 +281,27 @@ describe("reviewing and applying", () => {
     expect(screen.getByLabelText("Import fresh")).toBeChecked();
     expect(screen.getByLabelText("Action for Example · same")).toHaveValue("skip");
     expect(screen.getByLabelText("Action for clash")).toHaveValue("add");
+  });
+
+  it("marks the duplicates and the conflict at a glance", async () => {
+    await review();
+    expect(screen.getByText("Duplicate")).toBeInTheDocument();
+    expect(screen.getByText("Repeated in file")).toBeInTheDocument();
+    expect(screen.getByText("Conflict")).toBeInTheDocument();
+  });
+
+  it("offers a floating to-top button once the page is scrolled", async () => {
+    await review();
+    expect(screen.queryByRole("button", { name: "To top" })).not.toBeInTheDocument();
+    Object.defineProperty(window, "scrollY", { value: 500, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    const scrollTo = vi.fn();
+    window.scrollTo = scrollTo;
+    await userEvent.click(screen.getByRole("button", { name: "To top" }));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+    Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
   });
 
   it("lists the lines that could not be read, with the reason", async () => {
@@ -207,12 +331,15 @@ describe("reviewing and applying", () => {
     await userEvent.selectOptions(screen.getByLabelText("Action for Example · same"), "add");
     expect(screen.getByRole("status")).toHaveTextContent("Will add 1, replace 1, skip 2.");
     await userEvent.click(screen.getByRole("button", { name: "Import 2 accounts" }));
-    expect(api.importApply).toHaveBeenCalledWith([
-      { item_id: 0, decision: "skip" },
-      { item_id: 1, decision: "add" },
-      { item_id: 2, decision: "replace" },
-      { item_id: 3, decision: "skip" },
-    ]);
+    expect(api.importApply).toHaveBeenCalledWith(
+      [
+        { item_id: 0, decision: "skip" },
+        { item_id: 1, decision: "add" },
+        { item_id: 2, decision: "replace" },
+        { item_id: 3, decision: "skip" },
+      ],
+      [],
+    );
   });
 
   it("can skip everything and go back to the suggestions", async () => {
@@ -255,5 +382,72 @@ describe("reviewing and applying", () => {
     await review({ importPreview: vi.fn().mockResolvedValue(preview([], [{ position: 1, reason: "the link is malformed" }])) }, []);
     expect(screen.getByText(/0 accounts found, 1 lines could not be read/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Import 0 accounts" })).toBeDisabled();
+  });
+});
+
+describe("sync targets in the import preview", () => {
+  async function reviewSync(syncs: ImportPreview["syncs"], overrides: Partial<VaultApi> = {}) {
+    const opened = open({
+      importPreview: vi.fn().mockResolvedValue(preview([item({ item_id: 0 })], [], [], syncs)),
+      ...overrides,
+    });
+    await pick();
+    await screen.findByRole("region", { name: "Import preview" });
+    return opened;
+  }
+
+  it("shows no sync section at all when the file carries no sync info", async () => {
+    await reviewSync([]);
+    expect(screen.queryByText(/Sync targets/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Adopt/)).not.toBeInTheDocument();
+  });
+
+  it("lists a target this device cannot reach and offers to choose its file", async () => {
+    const { api } = await reviewSync([sync({ sync_id: "ab", name: "Work", reachable: false })]);
+    expect(screen.getByText(/Sync targets — 1 target/)).toBeInTheDocument();
+    expect(screen.getByText("Work")).toBeInTheDocument();
+    expect(screen.getByText("The file is not where the other device kept it.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Adopt Work")).toBeChecked();
+    expect(screen.getByRole("button", { name: "Choose the file…" })).toBeInTheDocument();
+    expect(api.chooseImportSyncFile).not.toHaveBeenCalled();
+  });
+
+  it("shows a target the vault already has, with nothing to choose", async () => {
+    await reviewSync([
+      sync({ sync_id: "cd", name: "Work", held: true, reachable: true, location: "/x" }),
+    ]);
+    expect(screen.getByText("Already in this vault")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Adopt/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Choose the file…" })).not.toBeInTheDocument();
+  });
+
+  it("shows where a reachable target syncs with, and no picker", async () => {
+    await reviewSync([
+      sync({ sync_id: "ef", name: "Home", reachable: true, location: "/home/file.mfasync" }),
+    ]);
+    expect(screen.getByText("Syncs with the file at /home/file.mfasync.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Choose the file…" })).not.toBeInTheDocument();
+  });
+
+  it("keeps a chosen file for a target and says where it will be used", async () => {
+    const { api } = await reviewSync([sync({ sync_id: "gh", name: "Work", reachable: false })], {
+      chooseImportSyncFile: vi.fn().mockResolvedValue("/chosen.mfasync"),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Choose the file…" }));
+    expect(api.chooseImportSyncFile).toHaveBeenCalledWith("gh", "open");
+    expect(screen.getByText("Will use: /chosen.mfasync")).toBeInTheDocument();
+  });
+
+  it("sends the adopt choices to the core when the import is applied", async () => {
+    const { api } = await reviewSync([
+      sync({ sync_id: "ij", name: "Work", reachable: true, location: "/x" }),
+      sync({ sync_id: "kl", name: "Home", reachable: true, location: "/y" }),
+    ]);
+    await userEvent.click(screen.getByLabelText("Adopt Home"));
+    await userEvent.click(screen.getByRole("button", { name: "Import 1 account" }));
+    expect(api.importApply).toHaveBeenCalledWith([{ item_id: 0, decision: "add" }], [
+      { sync_id: "ij", adopt: true },
+      { sync_id: "kl", adopt: false },
+    ]);
   });
 });

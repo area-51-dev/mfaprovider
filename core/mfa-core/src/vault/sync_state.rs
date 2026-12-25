@@ -1,5 +1,6 @@
-//! What a joined device remembers about its sync file (ADR-0018). It lives only inside the
-//! encrypted local vault: never in a sync file, an export or another device's vault.
+//! What a joined device remembers about its sync file (ADR-0018). It lives only inside an
+//! encrypted vault file, or an export file the person chose to carry it in (ADR-0052): never in
+//! a sync file or another device's vault.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -12,7 +13,7 @@ use super::sync_secret::SyncSecret;
 /// The name a target has until the user chooses one.
 pub const DEFAULT_SYNC_NAME: &str = "Sync";
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SyncState {
     /// What the user calls this target ("Work", "Private"); never shared.
     pub name: String,

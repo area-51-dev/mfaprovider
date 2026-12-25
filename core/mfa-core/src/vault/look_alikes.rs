@@ -1,6 +1,8 @@
 //! Doubles in the vault, found for a warning (TASK-0051). Nothing here shows a secret: it only
 //! says which accounts hold the same one.
 
+use crate::otp::OtpRegistry;
+
 use super::folder_merge::{looks_the_same, same_code_source};
 use super::model::{EntryId, VaultData};
 
@@ -22,9 +24,9 @@ impl LookAlikes {
 
 impl VaultData {
     #[must_use]
-    pub fn look_alikes(&self) -> LookAlikes {
+    pub fn look_alikes(&self, registry: &OtpRegistry) -> LookAlikes {
         LookAlikes {
-            accounts: groups(&self.entries, same_code_source),
+            accounts: groups(&self.entries, |a, b| same_code_source(a, b, Some(registry))),
             folders: groups(&self.folders, |a, b| {
                 a.parent == b.parent && name_key(&a.name) == name_key(&b.name)
             }),
@@ -36,12 +38,12 @@ impl VaultData {
     /// Accounts inside a group of look-alikes that something newer equals in everything the
     /// person can see. "Newer" is last edited, then created, then later in the list.
     #[must_use]
-    pub fn older_exact_copies(&self) -> Vec<EntryId> {
+    pub fn older_exact_copies(&self, registry: &OtpRegistry) -> Vec<EntryId> {
         let rank = |position: usize, entry: &super::model::Entry| {
             (entry.updated_at, entry.created_at, position)
         };
         let mut older = Vec::new();
-        for group in self.look_alikes().accounts {
+        for group in self.look_alikes(registry).accounts {
             let members: Vec<(usize, &super::model::Entry)> = group
                 .iter()
                 .filter_map(|id| self.entries.iter().position(|e| e.id == *id))
@@ -99,9 +101,15 @@ fn groups<T: Identified>(items: &[T], same: impl Fn(&T, &T) -> bool) -> Vec<Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::otp::OtpRegistry;
+    use crate::otp::Params;
     use crate::secret::Secret;
     use crate::vault::model::Folder;
     use crate::vault::test_support::{entry, id};
+
+    fn registry() -> OtpRegistry {
+        OtpRegistry::with_builtins()
+    }
 
     fn data_with(entries: Vec<crate::vault::model::Entry>, folders: Vec<Folder>) -> VaultData {
         let mut data = VaultData::empty(0);
@@ -131,7 +139,7 @@ mod tests {
 
     #[test]
     fn an_empty_vault_has_no_look_alikes() {
-        assert!(VaultData::empty(0).look_alikes().is_empty());
+        assert!(VaultData::empty(0).look_alikes(&registry()).is_empty());
     }
 
     #[test]
@@ -142,13 +150,30 @@ mod tests {
             vec![with_secret(1, b"same"), renamed, with_secret(3, b"other")],
             vec![],
         );
-        assert_eq!(data.look_alikes().accounts, vec![vec![id(1), id(2)]]);
+        assert_eq!(
+            data.look_alikes(&registry()).accounts,
+            vec![vec![id(1), id(2)]]
+        );
+    }
+
+    #[test]
+    fn accounts_that_resolved_the_same_count_the_same_even_when_stored_differently() {
+        let mut explicit = with_secret(2, b"same");
+        explicit.params = Params::new().with("digits", "6");
+        let data = data_with(vec![with_secret(1, b"same"), explicit], vec![]);
+        assert_eq!(
+            data.look_alikes(&registry()).accounts,
+            vec![vec![id(1), id(2)]]
+        );
     }
 
     #[test]
     fn accounts_with_different_secrets_are_not_look_alikes() {
         let data = data_with(vec![with_secret(1, b"one"), with_secret(2, b"two")], vec![]);
-        assert_eq!(data.look_alikes().accounts, Vec::<Vec<EntryId>>::new());
+        assert_eq!(
+            data.look_alikes(&registry()).accounts,
+            Vec::<Vec<EntryId>>::new()
+        );
     }
 
     #[test]
@@ -161,7 +186,10 @@ mod tests {
                 folder(3, "Home", None),
             ],
         );
-        assert_eq!(data.look_alikes().folders, vec![vec![id(1), id(2)]]);
+        assert_eq!(
+            data.look_alikes(&registry()).folders,
+            vec![vec![id(1), id(2)]]
+        );
     }
 
     #[test]
@@ -175,7 +203,10 @@ mod tests {
                 folder(4, "Work", Some(2)),
             ],
         );
-        assert_eq!(data.look_alikes().folders, Vec::<Vec<EntryId>>::new());
+        assert_eq!(
+            data.look_alikes(&registry()).folders,
+            Vec::<Vec<EntryId>>::new()
+        );
     }
     fn edited(number: u8, secret: &[u8], at: i64) -> crate::vault::model::Entry {
         let mut account = with_secret(number, secret);
@@ -187,7 +218,7 @@ mod tests {
     #[test]
     fn the_older_of_two_identical_accounts_is_the_older_exact_copy() {
         let data = data_with(vec![edited(1, b"s", 20), edited(2, b"s", 10)], vec![]);
-        assert_eq!(data.older_exact_copies(), vec![id(2)]);
+        assert_eq!(data.older_exact_copies(&registry()), vec![id(2)]);
     }
 
     #[test]
@@ -195,13 +226,13 @@ mod tests {
         let mut renamed = edited(2, b"s", 10);
         renamed.account = "someone else".into();
         let data = data_with(vec![edited(1, b"s", 20), renamed], vec![]);
-        assert_eq!(data.older_exact_copies(), Vec::<EntryId>::new());
+        assert_eq!(data.older_exact_copies(&registry()), Vec::<EntryId>::new());
     }
 
     #[test]
     fn identical_accounts_edited_at_the_same_moment_still_leave_one_to_keep() {
         let data = data_with(vec![edited(1, b"s", 5), edited(2, b"s", 5)], vec![]);
-        assert_eq!(data.older_exact_copies(), vec![id(1)]);
+        assert_eq!(data.older_exact_copies(&registry()), vec![id(1)]);
     }
 
     #[test]
@@ -214,7 +245,7 @@ mod tests {
             ],
             vec![],
         );
-        let mut older = data.older_exact_copies();
+        let mut older = data.older_exact_copies(&registry());
         older.sort_by_key(ToString::to_string);
         assert_eq!(older, vec![id(1), id(3)]);
     }

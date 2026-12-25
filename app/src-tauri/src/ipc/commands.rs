@@ -15,9 +15,9 @@ use super::device_settings::FileSettings;
 use super::dto::{
     BiometricStatus, DraftEditsRequest, DraftView, DuplicateView, EntryChangesRequest, EntryView,
     FileFingerprintView, ImportChoice, ImportFormatView, ImportPreview, ImportResult,
-    NewEntryRequest, OtpTypeView, PasswordChangeView, PasswordStrengthView, RevealedSecret,
-    RevealedSyncSecret, SyncFilePurpose, SyncJoinPreview, SyncRoundView, SyncStatusView,
-    VaultStatus,
+    ImportSyncChoice, NewEntryRequest, OtpTypeView, PasswordChangeView, PasswordStrengthView,
+    RevealedSecret, RevealedSyncSecret, SyncFilePurpose, SyncJoinPreview, SyncRoundView,
+    SyncStatusView, VaultStatus,
 };
 use super::error::{IpcError, IpcErrorCode};
 use super::folder_service::{
@@ -27,6 +27,7 @@ use super::history_service::HistoryEventView;
 use super::service::{VaultService, decode_base64_file};
 use super::sync_file::DocumentAccess;
 use super::sync_service::{self, ServiceAccess};
+use crate::export_dialog;
 use crate::platform::{OsRng, SystemClock, tuned_kdf_params};
 use crate::sync_dialog;
 
@@ -257,20 +258,20 @@ pub async fn look_alikes(state: State<'_, AppState>) -> Result<LookAlikesView, I
 #[tauri::command]
 pub async fn preview_folder_merge(
     state: State<'_, AppState>,
-    source: String,
+    sources: Vec<String>,
     into: String,
 ) -> Result<FolderMergeView, IpcError> {
-    state.service().preview_folder_merge(&source, &into)
+    state.service().preview_folder_merge(&sources, &into)
 }
 
 #[tauri::command]
 pub async fn merge_folders(
     state: State<'_, AppState>,
-    source: String,
+    sources: Vec<String>,
     into: String,
     drop: Vec<String>,
 ) -> Result<(), IpcError> {
-    state.service().merge_folders(&source, &into, &drop)
+    state.service().merge_folders(&sources, &into, &drop)
 }
 
 /// Keeps a folder in the file of a sync target, or on this device only with no target.
@@ -416,18 +417,62 @@ pub async fn import_preview(
     state.service().import_preview(&format, &bytes, &password)
 }
 
+/// Reads an export file (ADR-0052): `file` is its bytes as base64 and `password` the one chosen
+/// at export. Nothing in the vault changes until `import_apply`.
+#[tauri::command]
+pub async fn import_export_preview(
+    state: State<'_, AppState>,
+    file: String,
+    password: String,
+) -> Result<ImportPreview, IpcError> {
+    let password = Zeroizing::new(password);
+    let file = Zeroizing::new(file);
+    let bytes = Zeroizing::new(decode_base64_file(&file)?);
+    state.service().import_export_preview(&bytes, &password)
+}
+
 #[tauri::command]
 pub async fn import_apply(
     state: State<'_, AppState>,
     choices: Vec<ImportChoice>,
+    syncs: Vec<ImportSyncChoice>,
 ) -> Result<ImportResult, IpcError> {
-    state.service().import_apply(choices)
+    state.service().import_apply(choices, syncs)
 }
 
 #[tauri::command]
 pub async fn import_discard(state: State<'_, AppState>) -> Result<(), IpcError> {
     state.service().import_discard();
     Ok(())
+}
+
+/// Exports the vault to a file the person chooses (ADR-0052). The device password is asked
+/// again; `export_password` seals the file. `None` when the dialog was cancelled; the returned
+/// name is only for display.
+#[tauri::command]
+pub async fn export_vault(
+    window: tauri::Window,
+    state: State<'_, AppState>,
+    device_password: String,
+    export_password: String,
+    folders: bool,
+    sync: bool,
+) -> Result<Option<String>, IpcError> {
+    let (device_password, export_password) = (
+        Zeroizing::new(device_password),
+        Zeroizing::new(export_password),
+    );
+    let kdf = tuned_kdf_params();
+    // Written before the dialog opens: a wrong password fails fast, the service is not held
+    // while the dialog is open, and cancelling only drops the bytes.
+    let bytes = Zeroizing::new(state.service().export_vault(
+        &device_password,
+        &export_password,
+        folders,
+        sync,
+        kdf,
+    )?);
+    export_dialog::save(&window, &bytes).await
 }
 
 #[tauri::command]
@@ -448,6 +493,25 @@ pub async fn choose_sync_file(
         return Ok(None);
     };
     let shown = state.service().sync_file_chosen(file)?;
+    Ok(Some(shown))
+}
+
+/// For an import of an export file: opens the file dialog for a sync target whose own place
+/// cannot be reached here, and keeps what was picked for the import (ADR-0052). The returned
+/// name is only for display; the file is checked to be this sync's when the import is applied.
+#[tauri::command]
+pub async fn choose_import_sync_file(
+    window: tauri::Window,
+    state: State<'_, AppState>,
+    sync_id: String,
+    purpose: SyncFilePurpose,
+) -> Result<Option<String>, IpcError> {
+    state.service().require_unlocked()?;
+    // The service is not held while the dialog is open: locking must stay possible.
+    let Some(file) = sync_dialog::pick(&window, purpose).await else {
+        return Ok(None);
+    };
+    let shown = state.service().import_sync_file_chosen(&sync_id, file)?;
     Ok(Some(shown))
 }
 

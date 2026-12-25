@@ -5,6 +5,15 @@ All notable changes to this project are written here. The format follows
 version for a change that breaks what people rely on, a minor one for a new feature, a patch for a fix. The
 Android version code is derived from it (0.13.0 is 13000), so a version can never go down.
 
+## [0.14.0] - unreleased
+
+The testing round after the first public release: getting a vault from one device to another, and cleaning up what testing brought in (TASK-0078, TASK-0080, TASK-0081, TASK-0082).
+
+- **Encrypted export:** the whole vault saves to one encrypted `.mfaexport` file (chosen through the system's file picker; the encrypted bytes never pass through the web view) and imports back into any device or app copy (ADR-0052).
+- **One conflict view:** sync and import conflicts are gathered in a single notice instead of arriving one by one, and it says which side each folder or account came from (TASK-0080).
+- **Folder group merge:** folders that share a name under the same parent are offered as one group; merging keeps a single folder however many copies there were, and accounts that differ only in what the person sees are kept unless you say otherwise (TASK-0081, ADR-0054).
+- **Duplicate marks:** accounts that produce the same code are marked on their cards, and the mark shows the whole group of accounts holding that code. The comparison merges each account's stored parameters with the defaults, so an account that leaves a parameter out matches one that stores it explicitly (TASK-0082, ADR-0055). The warning reads "Some items appear more than once".
+
 ## [0.13.0] - unreleased
 
 First public release, as a testing release: version 0.x says the app is new, and sync in particular has had little use outside the project's own tests. Sync notices name the source, what came in and the folders (TASK-0077).

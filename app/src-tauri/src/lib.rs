@@ -2,6 +2,7 @@
 mod browser_shortcuts;
 mod device_code;
 mod documents;
+mod export_dialog;
 pub mod ipc;
 #[cfg(any(target_os = "android", test))]
 mod keystore;
@@ -169,10 +170,13 @@ pub fn run() {
             commands::discard_drafts,
             commands::list_import_formats,
             commands::import_preview,
+            commands::import_export_preview,
             commands::import_apply,
             commands::import_discard,
+            commands::export_vault,
             commands::sync_status,
             commands::choose_sync_file,
+            commands::choose_import_sync_file,
             commands::sync_begin_turn_on,
             commands::sync_finish_turn_on,
             commands::sync_preview_join,

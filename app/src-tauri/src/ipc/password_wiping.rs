@@ -4,11 +4,12 @@
 
 const COMMANDS: &str = include_str!("commands.rs");
 
-const SECRET_NAMES: [&str; 10] = [
+const SECRET_NAMES: [&str; 11] = [
     "password",
     "current",
     "replacement",
     "device_password",
+    "export_password",
     "new_password",
     "sync_password",
     "secret",

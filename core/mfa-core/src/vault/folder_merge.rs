@@ -1,13 +1,15 @@
-//! Merging one folder into another (ADR-0039). Nothing here compares secrets for anyone to see:
-//! it only says which accounts hold the same one.
+//! Merging folders into one (ADR-0039, ADR-0054). Nothing here compares secrets for anyone to
+//! see: it only says which accounts hold the same one.
 
 use std::collections::{HashMap, HashSet};
+
+use crate::otp::{resolve, OtpRegistry};
 
 use super::entries::EntryError;
 use super::model::{Entry, EntryId, Folder, Tombstone, VaultData};
 use super::rng::Rng;
 
-/// What merging one folder into another would do.
+/// What merging folders into one would do.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct FolderMergePlan {
     /// Accounts that leave the merged-away folder or one inside it.
@@ -27,17 +29,23 @@ struct Shape {
 
 impl VaultData {
     /// # Errors
-    /// [`EntryError::NoFolder`], or [`EntryError::FolderCycle`] if `into` is `source` or inside it.
+    /// [`EntryError::NoFolder`] for any source or for `into`; [`EntryError::FolderCycle`] if
+    /// `into` is inside a source, a source is `into`, or one source sits inside another.
     pub fn plan_folder_merge(
         &self,
-        source: EntryId,
+        sources: &[EntryId],
         into: EntryId,
     ) -> Result<FolderMergePlan, EntryError> {
-        let shape = self.merge_shape(source, into)?;
+        let shape = self.merge_shape(sources, into)?;
+        // Accounts leave with every folder of the sources, the folders that come along included.
+        let leaving: HashSet<EntryId> = sources
+            .iter()
+            .flat_map(|source| self.folder_tree(*source))
+            .collect();
         let accounts_moved = self
             .entries
             .iter()
-            .filter(|entry| entry.folder.is_some_and(|f| shape.merged.contains_key(&f)))
+            .filter(|entry| entry.folder.is_some_and(|f| leaving.contains(&f)))
             .count();
         let mut plan = FolderMergePlan {
             accounts_moved,
@@ -61,24 +69,24 @@ impl VaultData {
         Ok(plan)
     }
 
-    /// Moves everything in `source` into `into`, deletes `source`, the identical copies and the
-    /// accounts in `drop`. A record that leaves a sync file by moving gets a new id and the old
-    /// one a deletion marker, as when a folder is placed elsewhere (ADR-0034).
+    /// Moves everything in `sources` into `into`, deletes those folders, the identical copies
+    /// and the accounts in `drop`. A record that leaves a sync file by moving gets a new id and
+    /// the old one a deletion marker, as when a folder is placed elsewhere (ADR-0034).
     ///
     /// # Errors
     /// As [`VaultData::plan_folder_merge`]; [`EntryError::NotADuplicate`] if `drop` names an
     /// account the plan does not offer, or every account of one group.
     pub fn merge_folders(
         &mut self,
-        source: EntryId,
+        sources: &[EntryId],
         into: EntryId,
         drop: &[EntryId],
         now_ms: i64,
         rng: &mut dyn Rng,
     ) -> Result<(), EntryError> {
-        let plan = self.plan_folder_merge(source, into)?;
+        let plan = self.plan_folder_merge(sources, into)?;
         check_choice(&plan, drop)?;
-        let shape = self.merge_shape(source, into)?;
+        let shape = self.merge_shape(sources, into)?;
         for id in plan.identical.iter().chain(drop) {
             self.delete_entry(*id, now_ms)?;
         }
@@ -96,31 +104,49 @@ impl VaultData {
         Ok(())
     }
 
-    fn merge_shape(&self, source: EntryId, into: EntryId) -> Result<Shape, EntryError> {
-        for id in [source, into] {
+    fn merge_shape(&self, sources: &[EntryId], into: EntryId) -> Result<Shape, EntryError> {
+        for id in sources.iter().copied().chain([into]) {
             if !self.folders.iter().any(|folder| folder.id == id) {
                 return Err(EntryError::NoFolder(id));
             }
         }
-        if self.folder_tree(source).contains(&into) {
-            return Err(EntryError::FolderCycle);
+        for source in sources {
+            if self.folder_tree(*source).contains(&into) {
+                return Err(EntryError::FolderCycle);
+            }
+            for other in sources {
+                if source != other && self.folder_tree(*other).contains(source) {
+                    return Err(EntryError::FolderCycle);
+                }
+            }
         }
+        let mut pairs: Vec<(EntryId, EntryId)> =
+            sources.iter().map(|source| (*source, into)).collect();
         let mut shape = Shape {
-            merged: HashMap::from([(source, into)]),
+            merged: pairs.iter().copied().collect(),
             reparented: Vec::new(),
         };
-        let mut pairs = vec![(source, into)];
+        // Folders that will sit under `to` after this merge, so a later source's same-named
+        // child finds them as its twin instead of coming along as another double (ADR-0054).
+        let mut placed: HashMap<EntryId, Vec<EntryId>> = HashMap::new();
         while let Some((from, to)) = pairs.pop() {
             for child in self.children_of(from) {
                 let twin = self
                     .children_of(to)
+                    .chain(
+                        placed
+                            .get(&to)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|id| self.folders.iter().find(|folder| folder.id == *id)),
+                    )
                     .find(|other| same_name(other, child) && !shape.merged.contains_key(&other.id));
-                match twin {
-                    Some(twin) => {
-                        shape.merged.insert(child.id, twin.id);
-                        pairs.push((child.id, twin.id));
-                    }
-                    None => shape.reparented.push((child.id, to)),
+                if let Some(twin) = twin {
+                    shape.merged.insert(child.id, twin.id);
+                    pairs.push((child.id, twin.id));
+                } else {
+                    shape.reparented.push((child.id, to));
+                    placed.entry(to).or_default().push(child.id);
                 }
             }
         }
@@ -145,7 +171,7 @@ impl VaultData {
             }
             let group = groups
                 .iter_mut()
-                .find(|(at, members)| *at == after && same_code_source(members[0], entry));
+                .find(|(at, members)| *at == after && same_code_source(members[0], entry, None));
             match group {
                 Some((_, members)) => members.push(entry),
                 None => groups.push((after, vec![entry])),
@@ -246,9 +272,23 @@ fn same_name(a: &Folder, b: &Folder) -> bool {
     a.name.trim().to_lowercase() == b.name.trim().to_lowercase()
 }
 
-/// Whether two accounts produce the same codes.
-pub(super) fn same_code_source(a: &Entry, b: &Entry) -> bool {
-    a.otp_type == b.otp_type && a.secret.as_bytes() == b.secret.as_bytes() && a.params == b.params
+/// Whether two accounts produce the same codes. With a registry, the parameters are compared as
+/// the code generator resolves them — defaults included — so an account that leaves a parameter
+/// out matches one that stores that default. Without one, the raw stored maps are compared.
+pub(super) fn same_code_source(a: &Entry, b: &Entry, registry: Option<&OtpRegistry>) -> bool {
+    if a.otp_type != b.otp_type || a.secret.as_bytes() != b.secret.as_bytes() {
+        return false;
+    }
+    match registry.and_then(|registry| registry.get(&a.otp_type)) {
+        Some(implementation) => {
+            let schema = implementation.schema();
+            match (resolve(schema, &a.params), resolve(schema, &b.params)) {
+                (Ok(left), Ok(right)) => left == right,
+                _ => a.params == b.params,
+            }
+        }
+        None => a.params == b.params,
+    }
 }
 
 /// Whether nothing the person can see tells two such accounts apart.
@@ -299,8 +339,15 @@ mod tests {
         data
     }
 
+    /// Folders 100, 101 and 102 are all called "Work"; 100 stays.
+    fn three_work_folders(entries: Vec<Entry>) -> VaultData {
+        let mut data = two_work_folders(entries);
+        data.folders.push(folder(102, "Work", None));
+        data
+    }
+
     fn merge(data: &mut VaultData, drop: &[EntryId]) -> Result<(), EntryError> {
-        data.merge_folders(id(101), id(100), drop, 50, &mut CountingRng(0))
+        data.merge_folders(&[id(101)], id(100), drop, 50, &mut CountingRng(0))
     }
 
     fn ids_in(data: &VaultData, folder: u8) -> Vec<EntryId> {
@@ -328,7 +375,7 @@ mod tests {
     #[test]
     fn identical_accounts_are_kept_once_the_older_one() {
         let mut data = two_work_folders(vec![account(2, 100, 7), account(1, 101, 7)]);
-        let plan = data.plan_folder_merge(id(101), id(100)).unwrap();
+        let plan = data.plan_folder_merge(&[id(101)], id(100)).unwrap();
         assert_eq!((plan.accounts_moved, plan.identical), (1, vec![id(2)]));
         merge(&mut data, &[]).unwrap();
         assert_eq!(ids_in(&data, 100), [id(1)]);
@@ -342,7 +389,7 @@ mod tests {
         let accounts = || vec![account(1, 100, 7), account(2, 101, 7)];
         let mut data = two_work_folders(accounts());
         data.entries[1] = renamed;
-        let plan = data.plan_folder_merge(id(101), id(100)).unwrap();
+        let plan = data.plan_folder_merge(&[id(101)], id(100)).unwrap();
         assert_eq!(plan.similar, [vec![id(1), id(2)]]);
 
         merge(&mut data, &[id(2)]).unwrap();
@@ -352,7 +399,7 @@ mod tests {
     #[test]
     fn different_secrets_are_never_duplicates() {
         let data = two_work_folders(vec![account(1, 100, 1), account(2, 101, 2)]);
-        let plan = data.plan_folder_merge(id(101), id(100)).unwrap();
+        let plan = data.plan_folder_merge(&[id(101)], id(100)).unwrap();
         assert_eq!(plan.identical, []);
         assert_eq!(plan.similar, Vec::<Vec<EntryId>>::new());
     }
@@ -391,11 +438,11 @@ mod tests {
         data.folders.push(folder(110, "Mail", Some(101)));
         for into in [101, 110] {
             assert_eq!(
-                data.plan_folder_merge(id(101), id(into)),
+                data.plan_folder_merge(&[id(101)], id(into)),
                 Err(EntryError::FolderCycle)
             );
         }
-        assert!(data.plan_folder_merge(id(101), id(9)).is_err());
+        assert!(data.plan_folder_merge(&[id(101)], id(9)).is_err());
     }
 
     #[test]
@@ -414,5 +461,98 @@ mod tests {
         assert_eq!(data.entries[0].folder, Some(id(100)));
         assert!(deleted(&data, 1));
         assert_eq!(data.target_of_entry(&data.entries[0]), Some([1; 16]));
+    }
+
+    #[test]
+    fn three_folders_with_one_name_merge_into_one_in_a_single_change() {
+        let mut data = three_work_folders(vec![
+            account(1, 100, 1),
+            account(2, 101, 2),
+            account(3, 102, 3),
+        ]);
+        let plan = data
+            .plan_folder_merge(&[id(101), id(102)], id(100))
+            .unwrap();
+        assert_eq!(plan.accounts_moved, 2);
+        data.merge_folders(&[id(101), id(102)], id(100), &[], 50, &mut CountingRng(0))
+            .unwrap();
+        assert_eq!(data.folders.len(), 1);
+        assert!(deleted(&data, 101) && deleted(&data, 102));
+        assert_eq!(ids_in(&data, 100), [id(1), id(2), id(3)]);
+    }
+
+    #[test]
+    fn identical_accounts_from_different_sources_collapse_to_one() {
+        let mut data = three_work_folders(vec![
+            account(1, 100, 7),
+            account(2, 101, 7),
+            account(3, 102, 7),
+        ]);
+        let plan = data
+            .plan_folder_merge(&[id(101), id(102)], id(100))
+            .unwrap();
+        assert_eq!(plan.identical, vec![id(2), id(3)]);
+        data.merge_folders(&[id(101), id(102)], id(100), &[], 50, &mut CountingRng(0))
+            .unwrap();
+        assert_eq!(ids_in(&data, 100), [id(1)]);
+        assert!(deleted(&data, 101) && deleted(&data, 102) && deleted(&data, 2));
+    }
+
+    #[test]
+    fn similar_accounts_span_the_sources_and_one_can_be_dropped() {
+        let mut data = three_work_folders(vec![
+            account(1, 100, 7),
+            account(2, 101, 9),
+            account(3, 102, 9),
+        ]);
+        let mut renamed = account(3, 102, 9);
+        renamed.notes = "other".into();
+        data.entries[2] = renamed;
+        let plan = data
+            .plan_folder_merge(&[id(101), id(102)], id(100))
+            .unwrap();
+        assert_eq!(plan.identical, []);
+        assert_eq!(plan.similar, [vec![id(2), id(3)]]);
+        data.merge_folders(
+            &[id(101), id(102)],
+            id(100),
+            &[id(3)],
+            50,
+            &mut CountingRng(0),
+        )
+        .unwrap();
+        assert_eq!(ids_in(&data, 100), [id(1), id(2)]);
+        assert!(deleted(&data, 3));
+    }
+
+    #[test]
+    fn the_same_named_subfolder_of_two_sources_converges_on_one() {
+        let mut data = three_work_folders(vec![account(1, 110, 1), account(2, 111, 2)]);
+        data.folders.extend([
+            folder(110, "Mail", Some(101)),
+            folder(111, "mail ", Some(102)),
+        ]);
+        let plan = data
+            .plan_folder_merge(&[id(101), id(102)], id(100))
+            .unwrap();
+        assert_eq!(plan.accounts_moved, 2);
+        data.merge_folders(&[id(101), id(102)], id(100), &[], 50, &mut CountingRng(0))
+            .unwrap();
+        // One "Mail" under the keeper holds the accounts of both sources.
+        let mail = data.folders.iter().find(|f| f.id == id(111)).unwrap();
+        assert_eq!(mail.parent, Some(id(100)));
+        assert_eq!(ids_in(&data, 111), [id(1), id(2)]);
+        assert_eq!(data.folders.len(), 2);
+        assert!(deleted(&data, 101) && deleted(&data, 102) && deleted(&data, 110));
+    }
+
+    #[test]
+    fn a_source_inside_another_source_is_refused() {
+        let mut data = three_work_folders(Vec::new());
+        data.folders[2].parent = Some(id(101));
+        assert_eq!(
+            data.plan_folder_merge(&[id(101), id(102)], id(100)),
+            Err(EntryError::FolderCycle)
+        );
     }
 }

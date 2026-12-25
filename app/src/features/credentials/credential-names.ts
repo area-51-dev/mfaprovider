@@ -4,6 +4,8 @@
  * them under one name overwrites one with the other. Renaming one orphans what users saved.
  */
 export const ZIP_PASSWORD_NAME = "mfa-provider ZIP file password";
+/** The password an export file is sealed with; it is chosen at export, not stored anywhere. */
+export const EXPORT_PASSWORD_NAME = "mfa-provider export file password";
 /**
  * A sync's password and secret are filed under the sync's name, which every device that joined
  * it shows alike (ADR-0048). A file from before names has none and keeps the plain names.

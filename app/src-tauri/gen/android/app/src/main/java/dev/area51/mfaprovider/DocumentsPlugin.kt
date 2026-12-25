@@ -47,7 +47,7 @@ class UriArgs {
 
 @TauriPlugin
 class DocumentsPlugin(private val host: Activity) : Plugin(host) {
-  /** purpose: "create" a file, or "open" one. */
+  /** purpose: "create" a sync file, "export" a new export file, or "open" one. */
   @Command
   fun pick(invoke: Invoke) {
     val purpose = invoke.parseArgs(PickArgs::class.java).purpose
@@ -56,6 +56,10 @@ class DocumentsPlugin(private val host: Activity) : Plugin(host) {
         .addCategory(Intent.CATEGORY_OPENABLE)
         .setType("application/octet-stream")
         .putExtra(Intent.EXTRA_TITLE, SUGGESTED_NAME)
+      "export" -> Intent(Intent.ACTION_CREATE_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType("application/octet-stream")
+        .putExtra(Intent.EXTRA_TITLE, EXPORT_NAME)
       else -> Intent(Intent.ACTION_OPEN_DOCUMENT)
         .addCategory(Intent.CATEGORY_OPENABLE)
         .setType("*/*")
@@ -189,6 +193,7 @@ class DocumentsPlugin(private val host: Activity) : Plugin(host) {
 
   private companion object {
     const val SUGGESTED_NAME = "mfa-provider.mfasync"
+    const val EXPORT_NAME = "mfa-provider.mfaexport"
     const val BUFFER_BYTES = 8192
     val SYSTEM_STORAGE = setOf(
       "com.android.externalstorage.documents",

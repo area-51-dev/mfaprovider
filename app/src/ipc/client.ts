@@ -18,10 +18,13 @@ import type { ImportChoice } from "./generated/ImportChoice";
 import type { NewFolderRequest } from "./generated/NewFolderRequest";
 import type { ImportDecision } from "./generated/ImportDecision";
 import type { ImportFormatView } from "./generated/ImportFormatView";
+import type { ImportFolderView } from "./generated/ImportFolderView";
 import type { ImportItemView } from "./generated/ImportItemView";
 import type { ImportPreview } from "./generated/ImportPreview";
 import type { ImportResult } from "./generated/ImportResult";
 import type { ImportStatus } from "./generated/ImportStatus";
+import type { ImportSyncChoice } from "./generated/ImportSyncChoice";
+import type { ImportSyncView } from "./generated/ImportSyncView";
 import type { IpcError } from "./generated/IpcError";
 import type { IpcErrorCode } from "./generated/IpcErrorCode";
 import type { NewEntryRequest } from "./generated/NewEntryRequest";
@@ -43,11 +46,14 @@ export type { BiometricStatus, DraftEditsRequest, DraftView };
 export type {
   ImportChoice,
   ImportDecision,
+  ImportFolderView,
   ImportFormatView,
   ImportItemView,
   ImportPreview,
   ImportResult,
   ImportStatus,
+  ImportSyncChoice,
+  ImportSyncView,
 };
 export type { EntryChangesRequest, EntryView, IpcError, IpcErrorCode, NewEntryRequest };
 export type { DuplicateView, RevealedSecret, VaultStatus };
@@ -101,6 +107,13 @@ export const ipc = {
   /** Opens the app's own file dialog; resolves to the picked path for display, or null. */
   chooseSyncFile: (purpose: SyncFilePurpose) =>
     call<string | null>("choose_sync_file", { purpose }),
+  /**
+   * For an import of an export file: opens the dialog for a sync target whose own place cannot be
+   * reached here, and keeps what was picked for the import (ADR-0052). Resolves to the picked
+   * name for display, or null when the dialog was cancelled.
+   */
+  chooseImportSyncFile: (syncId: string, purpose: SyncFilePurpose) =>
+    call<string | null>("choose_import_sync_file", { syncId, purpose }),
   syncBeginTurnOn: (name: string, syncPassword: string) =>
     call<RevealedSyncSecret>("sync_begin_turn_on", { name, syncPassword }),
   /** The sync secret as typed text, from a picture of its QR code. */
@@ -156,10 +169,10 @@ export const ipc = {
   lookAlikes: () => call<LookAlikesView>("look_alikes"),
   history: () => call<HistoryEventView[]>("history"),
   clearHistory: () => call<void>("clear_history"),
-  previewFolderMerge: (source: string, into: string) =>
-    call<FolderMergeView>("preview_folder_merge", { source, into }),
-  mergeFolders: (source: string, into: string, drop: string[]) =>
-    call<void>("merge_folders", { source, into, drop }),
+  previewFolderMerge: (sources: string[], into: string) =>
+    call<FolderMergeView>("preview_folder_merge", { sources, into }),
+  mergeFolders: (sources: string[], into: string, drop: string[]) =>
+    call<void>("merge_folders", { sources, into, drop }),
   deleteFolder: (id: string) => call<void>("delete_folder", { id }),
   /** Keeps a folder in a sync target's file, or on this device only with null. */
   placeFolder: (id: string, target: string | null) => call<void>("place_folder", { id, target }),
@@ -196,6 +209,23 @@ export const ipc = {
    */
   importPreview: (format: string, file: string, password: string | null = null) =>
     call<ImportPreview>("import_preview", { format, file, password }),
-  importApply: (choices: ImportChoice[]) => call<ImportResult>("import_apply", { choices }),
+  /**
+   * `file` is an export file (.mfaexport, ADR-0052) as base64, sealed with the password chosen
+   * at export. Nothing in the vault changes until `importApply`.
+   */
+  importExportPreview: (file: string, password: string) =>
+    call<ImportPreview>("import_export_preview", { file, password }),
+  importApply: (choices: ImportChoice[], syncs: ImportSyncChoice[]) =>
+    call<ImportResult>("import_apply", { choices, syncs }),
   importDiscard: () => call<void>("import_discard"),
+  /**
+   * Writes an export file where the person chooses (the dialog is the core's); resolves to the
+   * file's name for display, or null when the dialog was cancelled.
+   */
+  exportVault: (
+    devicePassword: string,
+    exportPassword: string,
+    folders: boolean,
+    sync: boolean,
+  ) => call<string | null>("export_vault", { devicePassword, exportPassword, folders, sync }),
 };

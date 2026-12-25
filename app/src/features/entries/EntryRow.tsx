@@ -1,4 +1,4 @@
-import { Eye, EyeOff, GripVertical, Pencil } from "lucide-react";
+import { Eye, EyeOff, GripVertical, Pencil, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { CARD_CLASS, CARD_TITLE_CLASS, ItemBadge } from "@/components/ItemCard";
@@ -55,6 +55,8 @@ export interface EntryRowProps {
   onSelect?: () => void;
   /** Present for an account that is in a folder. */
   onMoveOut?: () => void;
+  /** Present for an account whose code another account also holds: the mark and the group size. */
+  sameCode?: { count: number; onShow: () => void };
 }
 
 export function EntryRow({
@@ -70,6 +72,7 @@ export function EntryRow({
   selection,
   onSelect,
   onMoveOut,
+  sameCode,
 }: EntryRowProps) {
   const title = `${entry.issuer} · ${entry.account}`;
   const reveal = useReveal();
@@ -114,6 +117,18 @@ export function EntryRow({
           <p className="truncate text-xs text-muted-foreground">In {folderName}</p>
         )}
       </div>
+      {sameCode !== undefined && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="-my-1 text-amber-600 dark:text-amber-400"
+          aria-label={`Show the ${sameCode.count} accounts that hold this code`}
+          title={`${sameCode.count} accounts hold this code — show them`}
+          onClick={sameCode.onShow}
+        >
+          <TriangleAlert className="size-4" />
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="icon"

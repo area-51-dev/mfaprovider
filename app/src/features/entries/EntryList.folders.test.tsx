@@ -400,7 +400,7 @@ describe("deleting look-alikes from the warning", () => {
       }),
     });
 
-    await user.click(await screen.findByText(/Some things are here twice/));
+    await user.click(await screen.findByText(/Some items appear more than once/));
     await user.click(screen.getByRole("checkbox", { name: /GitHub · alice \(in Work/ }));
     await user.click(screen.getByRole("checkbox", { name: /Work \(0 accounts/ }));
     await user.click(screen.getByRole("button", { name: "Delete selected (2)" }));
@@ -409,5 +409,105 @@ describe("deleting look-alikes from the warning", () => {
     await waitFor(() => expect(api.deleteFolder).toHaveBeenCalledWith("f2"));
     expect(api.deleteEntry).toHaveBeenCalledExactlyOnceWith("1");
     expect(await screen.findByText("Deleted 1 account and 1 folder.")).toBeInTheDocument();
+  });
+});
+
+describe("merging doubled folders from the warning", () => {
+  it("opens the merge flow for the folder that is named twice", async () => {
+    const edited_ms = 1_700_000_000_000;
+    const twin: FolderView = {
+      id: "f3",
+      name: "Work",
+      color: "blue",
+      icon: "briefcase",
+      account_count: 0,
+      sync_target: null,
+    };
+    const { onEditFolder, user } = open({
+      listFolders: vi.fn().mockResolvedValue([work, fun, twin]),
+      lookAlikes: vi.fn().mockResolvedValue({
+        accounts: [],
+        folders: [
+          [
+            { id: "f1", name: "Work", account_count: 2, source: null, edited_ms },
+            { id: "f3", name: "Work", account_count: 0, source: null, edited_ms },
+          ],
+        ],
+      }),
+    });
+
+    await user.click(await screen.findByText(/Some items appear more than once/));
+    await user.click(screen.getByRole("button", { name: "Merge these folders…" }));
+
+    expect(onEditFolder).toHaveBeenCalledWith(twin, true);
+  });
+});
+
+describe("marking duplicates on the cards", () => {
+  const edited_ms = 1_700_000_000_000;
+  /** Bank and Lost share a code; both sit in the root list, so both marks are visible. */
+  function openDoubled() {
+    return open({
+      lookAlikes: vi.fn().mockResolvedValue({
+        accounts: [
+          [
+            { id: "3", name: "Bank · alice", folder: null, source: null, edited_ms, older_copy: true },
+            { id: "4", name: "Lost · alice", folder: null, source: null, edited_ms, older_copy: false },
+          ],
+        ],
+        folders: [],
+      }),
+    });
+  }
+  const mark = "Show the 2 accounts that hold this code";
+
+  it("marks every card that holds a shared code, and nothing else", async () => {
+    openDoubled();
+
+    expect(await screen.findAllByRole("button", { name: mark })).toHaveLength(2);
+  });
+
+  it("marks nothing when every code is held once", async () => {
+    open();
+    await screen.findByText("Bank · alice");
+
+    expect(screen.queryByRole("button", { name: /hold this code/ })).not.toBeInTheDocument();
+  });
+
+  it("says so when the doubles lookup fails", async () => {
+    open({ lookAlikes: vi.fn().mockRejectedValue(new Error("vault is locked")) });
+    await screen.findByText("Bank · alice");
+
+    expect(
+      await screen.findByText("Could not check the list for duplicates: vault is locked"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the whole group from a mark, and comes back from the banner", async () => {
+    const { user } = openDoubled();
+    const marks = await screen.findAllByRole("button", { name: mark });
+    await user.click(marks[0]);
+
+    expect(
+      screen.getByText("Showing 2 accounts that hold the same code."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Lost · alice")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open folder Work" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show all accounts" }));
+
+    expect(screen.queryByText(/Showing 2 accounts/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open folder Work" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: mark })).toHaveLength(2);
+  });
+
+  it("leaves the group view when the search starts", async () => {
+    const { user } = openDoubled();
+    const marks = await screen.findAllByRole("button", { name: mark });
+    await user.click(marks[0]);
+    await user.type(await screen.findByLabelText("Search accounts"), "github");
+
+    expect(screen.queryByText(/Showing 2 accounts/)).not.toBeInTheDocument();
+    expect(await screen.findByText("GitHub · alice")).toBeInTheDocument();
   });
 });

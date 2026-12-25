@@ -13,10 +13,16 @@ export function ChooseSyncFile({
   purpose,
   label,
   onChosen,
+  chooseFile,
 }: {
   purpose: SyncFilePurpose;
   label: string;
   onChosen: (file: string) => void;
+  /**
+   * Which dialog opens. Defaults to the sync's own picker; an import passes one that keeps the
+   * file for a target the preview offered (ADR-0052).
+   */
+  chooseFile?: (purpose: SyncFilePurpose) => Promise<string | null>;
 }) {
   const api = useApi();
   const { busy, problem, attempt } = useAttempt();
@@ -24,7 +30,9 @@ export function ChooseSyncFile({
   const choose = () =>
     attempt(async () => {
       await api.expectSystemScreen();
-      const file = await api.chooseSyncFile(purpose);
+      const file = await (chooseFile === undefined
+        ? api.chooseSyncFile(purpose)
+        : chooseFile(purpose));
       if (file !== null) {
         onChosen(file);
       }

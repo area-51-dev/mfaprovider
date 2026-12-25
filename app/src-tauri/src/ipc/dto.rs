@@ -516,6 +516,40 @@ pub struct ImportItemView {
     pub matches: Option<String>,
     pub can_replace: bool,
     pub default_decision: ImportDecision,
+    /// The file's folder this account sits in, by index into `ImportPreview::folders`; only
+    /// the export file carries folders (ADR-0052).
+    pub folder: Option<u32>,
+}
+
+/// A folder the export file carries, shown in the preview so a person can see where the
+/// accounts will land (ADR-0052).
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct ImportFolderView {
+    pub name: String,
+    /// The folder's colour and icon, so the preview shows the look the vault shows.
+    pub color: String,
+    pub icon: String,
+    /// The index of the parent folder, when it has one and the file carries it.
+    pub parent: Option<u32>,
+}
+
+/// A sync target the export file carries, shown in the preview so a person can choose to adopt
+/// or skip it, and pick a new location when this device cannot reach the file's own (ADR-0052).
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct ImportSyncView {
+    /// The file's target id, in the hex the rest of the sync UI uses, so a choice or a chosen
+    /// file can be keyed back to this target.
+    pub sync_id: String,
+    pub name: String,
+    /// Where this device reaches the file, in words a person can use; empty when the place
+    /// cannot be reached here, so the preview asks for a new one instead.
+    pub location: String,
+    /// Whether this device can reach that place and read a sync file from it.
+    pub reachable: bool,
+    /// Whether the vault already holds a target under this id, so adopting changes nothing.
+    pub held: bool,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -530,6 +564,10 @@ pub struct SkippedItemView {
 pub struct ImportPreview {
     pub items: Vec<ImportItemView>,
     pub skipped: Vec<SkippedItemView>,
+    /// The folders the file carries, in the file's order; empty for the other formats.
+    pub folders: Vec<ImportFolderView>,
+    /// The sync targets the file carries, in the file's order; empty for the other formats.
+    pub syncs: Vec<ImportSyncView>,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -537,6 +575,15 @@ pub struct ImportPreview {
 pub struct ImportChoice {
     pub item_id: u32,
     pub decision: ImportDecision,
+}
+
+/// What to do with one sync target the preview offered (ADR-0052). A target the person leaves
+/// out is read as adopted, as the preview starts from.
+#[derive(Debug, Deserialize, TS)]
+#[ts(export)]
+pub struct ImportSyncChoice {
+    pub sync_id: String,
+    pub adopt: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, TS)]

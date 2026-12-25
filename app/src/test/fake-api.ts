@@ -83,9 +83,11 @@ export function fakeApi(overrides: Partial<VaultApi> = {}): VaultApi {
     listImportFormats: vi
       .fn()
       .mockResolvedValue([{ id: "otpauth-list", label: "Text file of otpauth:// links" }]),
-    importPreview: vi.fn().mockResolvedValue({ items: [], skipped: [] }),
+    importPreview: vi.fn().mockResolvedValue({ items: [], skipped: [], folders: [], syncs: [] }),
+    importExportPreview: vi.fn().mockResolvedValue({ items: [], skipped: [], folders: [], syncs: [] }),
     importApply: vi.fn().mockResolvedValue({ added: 0, replaced: 0, skipped: 0 }),
     importDiscard: resolved(),
+    exportVault: vi.fn().mockResolvedValue(null),
     syncStatus: vi.fn().mockResolvedValue({
       enabled: false,
       location: null,
@@ -93,6 +95,7 @@ export function fakeApi(overrides: Partial<VaultApi> = {}): VaultApi {
       auto: IN_STEP,
     }),
     chooseSyncFile: vi.fn().mockResolvedValue(null),
+    chooseImportSyncFile: vi.fn().mockResolvedValue(null),
     syncBeginTurnOn: vi.fn().mockResolvedValue({ sync_secret_text: "", qr_svg: null }),
     syncSecretFromImage: vi.fn().mockResolvedValue(""),
     syncFinishTurnOn: resolved(),

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { PasswordInput } from "@/components/PasswordInput";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/notice";
 import { fileToBase64 } from "@/features/entries/file-to-base64";
 import { CredentialName } from "@/features/credentials/CredentialName";
-import { ZIP_PASSWORD_NAME } from "@/features/credentials/credential-names";
+import { EXPORT_PASSWORD_NAME, ZIP_PASSWORD_NAME } from "@/features/credentials/credential-names";
 import { useApi } from "@/ipc/api-context";
 import type { ImportFormatView, ImportPreview, ImportResult } from "@/ipc/client";
 import { describeError, isPasswordRequired } from "@/ipc/error-message";
@@ -15,6 +15,9 @@ import { useBack } from "@/lib/use-back";
 import { ImportPreviewStep } from "./ImportPreviewStep";
 
 const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
+/** The app's own export file (ADR-0052); not an importer format, so it is offered beside them. */
+const EXPORT_FORMAT = "mfa-export";
+const EXPORT_FILE_SUFFIX = ".mfaexport";
 
 type Step =
   | { kind: "pick" }
@@ -31,6 +34,7 @@ export function ImportScreen({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState<File | null>(null);
   const [password, setPassword] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +60,15 @@ export function ImportScreen({ onClose }: { onClose: () => void }) {
     }
     setLocked(null);
     setPassword("");
+    const exportFile = file.name.toLowerCase().endsWith(EXPORT_FILE_SUFFIX);
+    if (exportFile) {
+      setFormat(EXPORT_FORMAT);
+    }
+    if (exportFile || format === EXPORT_FORMAT) {
+      // An export file is always sealed with the password chosen at export; ask for it first.
+      setLocked(file);
+      return;
+    }
     await open(file, null);
   }
 
@@ -64,7 +77,11 @@ export function ImportScreen({ onClose }: { onClose: () => void }) {
     setProblem(null);
     try {
       const content = await fileToBase64(file, MAX_IMPORT_FILE_BYTES);
-      setStep({ kind: "preview", preview: await api.importPreview(format, content, archivePassword) });
+      const preview =
+        format === EXPORT_FORMAT
+          ? await api.importExportPreview(content, archivePassword ?? "")
+          : await api.importPreview(format, content, archivePassword);
+      setStep({ kind: "preview", preview });
       setLocked(null);
       setPassword("");
     } catch (error) {
@@ -135,18 +152,30 @@ export function ImportScreen({ onClose }: { onClose: () => void }) {
               {candidate.label}
             </option>
           ))}
+          <option value={EXPORT_FORMAT}>This app's export file (.mfaexport)</option>
         </select>
       </div>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="import-file">Choose the export file</Label>
         <input
           id="import-file"
+          ref={fileInput}
           type="file"
-          onClick={() => void api.expectSystemScreen()}
-          accept=".txt,.json,.zip,text/plain,application/json,application/zip"
+          className="sr-only"
+          aria-label="Choose file"
+          accept=".txt,.json,.zip,.mfaexport,text/plain,application/json,application/zip,application/octet-stream"
           disabled={busy || format === ""}
           onChange={(event) => void choose(event)}
         />
+        <Button
+          className="self-start"
+          disabled={busy || format === ""}
+          onClick={() => {
+            void api.expectSystemScreen();
+            fileInput.current?.click();
+          }}
+        >
+          Choose file
+        </Button>
         <p className="text-sm text-muted-foreground">
           Nothing is changed until you have reviewed the list. The file contains secret keys: delete
           it once you are done.
@@ -154,8 +183,12 @@ export function ImportScreen({ onClose }: { onClose: () => void }) {
       </div>
       {locked !== null && (
         <form className="flex flex-col gap-2" onSubmit={submitPassword}>
-          <CredentialName name={ZIP_PASSWORD_NAME} />
-          <Label htmlFor="archive-password">Password of the ZIP file</Label>
+          <CredentialName
+            name={format === EXPORT_FORMAT ? EXPORT_PASSWORD_NAME : ZIP_PASSWORD_NAME}
+          />
+          <Label htmlFor="archive-password">
+            {format === EXPORT_FORMAT ? "Password of the export file" : "Password of the ZIP file"}
+          </Label>
           <PasswordInput
             id="archive-password"
             name="zip-file-password"

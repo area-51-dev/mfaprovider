@@ -190,7 +190,11 @@ impl VaultData {
         Ok(())
     }
 
-    fn check_import(&self, ops: &[ImportOp], registry: &OtpRegistry) -> Result<(), EntryError> {
+    pub(super) fn check_import(
+        &self,
+        ops: &[ImportOp],
+        registry: &OtpRegistry,
+    ) -> Result<(), EntryError> {
         let mut claimed: Vec<EntryId> = Vec::new();
         for op in ops {
             let (id, definition, must_exist) = match op {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -13,7 +13,10 @@ import { sameName } from "./same-name";
 
 const accounts = (count: number) => (count === 1 ? "1 account" : `${count} accounts`);
 
-/** Merging `folder` into another one that stays (ADR-0039): choose, look, confirm. */
+/**
+ * Merging folders into one that stays (ADR-0039, ADR-0054): every folder of the name is shown,
+ * the person picks the one that stays, and one merge takes the whole group.
+ */
 export function MergeFolder({
   folder,
   onDone,
@@ -28,6 +31,15 @@ export function MergeFolder({
   const [chosen, setChosen] = useState<string | null>(null);
   const into =
     chosen ?? (others.find((other) => sameName(other, folder)) ?? others[0])?.id ?? null;
+  // Every folder of the name, and the ones that go into the chosen folder (ADR-0054).
+  const group = useMemo(
+    () => [folder, ...others.filter((other) => sameName(other, folder))],
+    [folder, others],
+  );
+  const sourceIds = useMemo(
+    () => group.filter((member) => member.id !== into).map((member) => member.id),
+    [group, into],
+  );
   const [found, setFound] = useState<{ into: string; plan: FolderMergeView } | null>(null);
   // A preview of another choice is never shown for this one.
   const plan = found?.into === into ? found.plan : null;
@@ -38,20 +50,20 @@ export function MergeFolder({
   useEffect(() => {
     if (into === null) return;
     let current = true;
-    api.previewFolderMerge(folder.id, into).then(
+    api.previewFolderMerge(sourceIds, into).then(
       (view) => current && setFound({ into, plan: view }),
       (error: unknown) => current && setProblem(describeError(error)),
     );
     return () => {
       current = false;
     };
-  }, [api, folder.id, into, setProblem]);
+  }, [api, folder.id, into, sourceIds, setProblem]);
 
   async function merge() {
     if (into === null) return;
     setBusy(true);
     try {
-      await api.mergeFolders(folder.id, into, [...dropped]);
+      await api.mergeFolders(sourceIds, into, [...dropped]);
       onDone();
     } catch (error) {
       setProblem(describeError(error));
@@ -75,7 +87,22 @@ export function MergeFolder({
 
   return (
     <section aria-label="Merge folders" className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold">Merge {folder.name} into another folder</h2>
+      <h2 className="text-lg font-semibold">
+        {group.length > 1
+          ? `Merge ${group.length} folders named "${folder.name}"`
+          : `Merge ${folder.name} into another folder`}
+      </h2>
+      {group.length > 1 && (
+        <div className="flex flex-col gap-1 rounded-md border p-3 text-sm">
+          <p className="font-medium">These {group.length} folders are called "{folder.name}":</p>
+          {group.map((member) => (
+            <p key={member.id} className={member.id === into ? "" : "text-muted-foreground"}>
+              {member.name} — {accounts(member.account_count)}
+              {member.id === into ? " (stays)" : " (merged in)"}
+            </p>
+          ))}
+        </div>
+      )}
       <div className="flex flex-col gap-2">
         <Label htmlFor="merge-into">Folder that stays</Label>
         <select
@@ -98,7 +125,10 @@ export function MergeFolder({
         <div className="flex flex-col gap-3 text-sm">
           <p>
             {accounts(plan.accounts_moved)} will move into {target.name}, which keeps its look and
-            sync file. This folder is then deleted.
+            sync file.{" "}
+            {sourceIds.length === 1
+              ? `The folder named "${folder.name}" is then deleted.`
+              : `The ${sourceIds.length} folders named "${folder.name}" are then deleted.`}
           </p>
           {plan.identical.length > 0 && (
             <div>
