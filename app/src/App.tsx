@@ -1,6 +1,7 @@
 import { OpenVault } from "@/features/session/OpenVault";
 import { SessionGate } from "@/features/session/SessionGate";
 import { useTheme } from "@/features/theme/useTheme";
+import { WhatsNew } from "@/features/whats-new/WhatsNew";
 
 export function App() {
   const { theme, setTheme } = useTheme();
@@ -10,6 +11,7 @@ export function App() {
         <h1 className="text-xl font-semibold">MFA Provider</h1>
       </header>
       <main className="flex-1">
+        <WhatsNew />
         <SessionGate>
           {({ lock }) => (
             <OpenVault onLock={() => void lock()} theme={theme} onThemeChange={setTheme} />

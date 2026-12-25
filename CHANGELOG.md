@@ -13,6 +13,7 @@ The testing round after the first public release: getting a vault from one devic
 - **One conflict view:** sync and import conflicts are gathered in a single notice instead of arriving one by one, and it says which side each folder or account came from (TASK-0080).
 - **Folder group merge:** folders that share a name under the same parent are offered as one group; merging keeps a single folder however many copies there were, and accounts that differ only in what the person sees are kept unless you say otherwise (TASK-0081, ADR-0054).
 - **Duplicate marks:** accounts that produce the same code are marked on their cards, and the mark shows the whole group of accounts holding that code. The comparison merges each account's stored parameters with the defaults, so an account that leaves a parameter out matches one that stores it explicitly (TASK-0082, ADR-0055). The warning reads "Some items appear more than once".
+- **What's new:** after an update, a short dialog lists what changed in that version, once per version (TASK-0085).
 
 ## [0.13.0] - unreleased
 
