@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/notice";
 import { useApi } from "@/ipc/api-context";
 import { describeError } from "@/ipc/error-message";
+import { notesFor, whatsNewVersions } from "@/features/whats-new/whats-new";
 
 import { ThirdPartyNotices } from "./ThirdPartyNotices";
 
@@ -56,6 +57,19 @@ export function AboutScreen() {
         <Button variant="outline" onClick={() => setShowLicences((shown) => !shown)}>
           {showLicences ? "Hide third-party licences" : "Third-party licences"}
         </Button>
+      </div>
+      <div aria-label="What's new" className="flex flex-col gap-1">
+        <h3 className="text-sm font-semibold">What's new</h3>
+        {whatsNewVersions().map((released, index) => (
+          <details key={released} open={index === 0} className="text-sm">
+            <summary className="cursor-pointer">{released}</summary>
+            <ul className="mt-1 list-disc pl-5">
+              {(notesFor(released) ?? []).map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          </details>
+        ))}
       </div>
       {showLicences && <ThirdPartyNotices />}
       {problem && (

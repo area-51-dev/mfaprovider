@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { loadSeenVersion, notesFor, saveSeenVersion, showWhatsNew } from "./whats-new";
+import {
+  loadSeenVersion,
+  notesFor,
+  saveSeenVersion,
+  showWhatsNew,
+  whatsNewVersions,
+} from "./whats-new";
 
 describe("the what's-new notes", () => {
   it("has notes for the version the dialog ships in, and none for unknown ones", () => {
@@ -19,5 +25,19 @@ describe("the what's-new notes", () => {
     expect(loadSeenVersion()).toBeNull();
     saveSeenVersion("0.14.0");
     expect(loadSeenVersion()).toBe("0.14.0");
+  });
+
+  it("lists versions newest first, comparing each number on its own", () => {
+    const versions = whatsNewVersions({
+      "0.9.0": ["a"],
+      "0.10.0": ["b"],
+      "0.14.0": ["c"],
+      "1.0.0": ["d"],
+    });
+    expect(versions).toEqual(["1.0.0", "0.14.0", "0.10.0", "0.9.0"]);
+  });
+
+  it("ships the current release among the listed versions", () => {
+    expect(whatsNewVersions()).toContain("0.14.0");
   });
 });

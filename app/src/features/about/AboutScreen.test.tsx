@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -21,5 +21,21 @@ describe("AboutScreen third-party licences", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Hide third-party licences" }));
     expect(screen.queryByLabelText("Third-party licences")).toBeNull();
+  });
+});
+
+describe("AboutScreen what's new", () => {
+  it("lists the release notes per version, newest open first", () => {
+    render(
+      <ApiContext.Provider value={fakeApi()}>
+        <AboutScreen />
+      </ApiContext.Provider>,
+    );
+    const section = screen.getByLabelText("What's new");
+    expect(within(section).getByText("0.14.0")).toBeInTheDocument();
+    expect(within(section).getByText("0.14.0").closest("details")).toHaveAttribute("open");
+    expect(
+      within(section).getByText(/Save the whole vault to one encrypted file/),
+    ).toBeInTheDocument();
   });
 });

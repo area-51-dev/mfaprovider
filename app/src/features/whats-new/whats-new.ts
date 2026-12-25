@@ -19,6 +19,21 @@ export function notesFor(version: string): readonly string[] | null {
   return WHATS_NEW[version] ?? null;
 }
 
+/** Every version with notes, newest first — the order the About page lists them in. */
+export function whatsNewVersions(source: Record<string, readonly string[]> = WHATS_NEW): string[] {
+  const part = (version: string, index: number) => Number(version.split(".")[index] ?? 0);
+  const byNewness = (a: string, b: string) => {
+    for (let index = 0; index < 3; index += 1) {
+      const difference = part(b, index) - part(a, index);
+      if (difference !== 0) {
+        return difference;
+      }
+    }
+    return 0;
+  };
+  return Object.keys(source).sort(byNewness);
+}
+
 /** The version whose notes the device has already shown; null when it has never shown any. */
 export function loadSeenVersion(): string | null {
   try {
