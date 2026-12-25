@@ -17,6 +17,7 @@ The v0.14.0 release run built and signed everything, then the "Draft release" jo
 
 ## Progress log (append-only, dated)
 - 2026-12-25: Workflow fixed; committing with the task file.
+- 2026-12-25: The re-tagged run (v0.14.0 on 6f3148f) still failed at the same step: the flatten moved the files up, but the emptied folders (`msi/`, `nsis/`, `deb/`, `appimage/`) stayed, and `sha256sum` refuses directories even when empty. Added `find dist -mindepth 1 -type d -empty -delete` after the move. No draft release was created by any run, so nothing to clean up.
 
 ## Next step
-Push, wait for CI, move the v0.14.0 tag to the fixed commit, confirm the release run creates the draft release.
+Push this fix, wait for CI, move the v0.14.0 tag to the newest commit (it will carry the About what's-new section too), confirm the release run creates the draft release, then publish it as the first official beta.

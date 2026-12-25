@@ -324,8 +324,10 @@ jobs:
       - name: Nothing unsigned goes out
         run: |
           # The upload keeps each bundle's folder name (msi/, nsis/, deb/, appimage/); the
-          # checksums and the release need plain files, so everything moves up one level.
+          # checksums and the release need plain files, so everything moves up one level and
+          # the emptied folders go away (sha256sum fails on directories, empty or not).
           find dist -mindepth 2 -type f -exec mv {} dist/ \;
+          find dist -mindepth 1 -type d -empty -delete
           if ls dist | grep -i unsigned; then echo "::error::An unsigned file reached the release"; exit 1; fi
           ls dist/*.apk dist/*.aab
       - name: Checksums and a draft release
