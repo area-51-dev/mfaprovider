@@ -55,3 +55,4 @@
 | [0053](0053-multiple-vaults.md) | Multiple vaults in one app, each with its own password; the app lists them, a general password gates the list | proposed |
 | [0054](0054-merge-folder-group.md) | Merging a group of same-named folders in one go: the merge screen shows all of them and one merge leaves one | proposed |
 | [0055](0055-duplicate-card-marks.md) | Marking duplicates on their cards, and filtering by the same code | proposed |
+| [0056](0056-opt-in-update-check.md) | An opt-in update check: desktop in-app behind a setting, browser link elsewhere; no network permission on Android | proposed |
