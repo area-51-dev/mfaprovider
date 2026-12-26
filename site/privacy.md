@@ -4,7 +4,7 @@ title: Privacy policy
 description: MFA Provider collects nothing. Your data stays on your devices.
 ---
 
-*Last updated: 2026-12-21*
+*Last updated: 2026-12-26*
 
 MFA Provider is an authenticator app. It is built so that the people who make it never receive your data.
 
@@ -14,7 +14,8 @@ MFA Provider is an authenticator app. It is built so that the people who make it
 
 ## What is stored, and where
 
-- **Your accounts and settings** are stored in an encrypted vault file on your own device. They are never sent to us.
+- **Your accounts** are stored in an encrypted vault file on your own device. They are never sent to us.
+- **Your app settings** (lock timing, clipboard delay, notice preferences) are stored in the app's own local storage on the device, outside the vault and outside any sync; they hold nothing about your accounts.
 - **Your device password** is not stored anywhere.
 - **Backups:** the Android app opts out of cloud backup, so your vault is not copied to Google's backup.
 

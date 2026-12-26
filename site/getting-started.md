@@ -30,7 +30,7 @@ The main screen lists your accounts with their current codes and a countdown. Pr
 
 Right-click an account (on a phone, press and hold) for its menu: **Copy code**, **Show code** or **Hide code**, **Next code** (for counter-based accounts), **Move out of folder**, **Select**, **Edit**, **Show secret key** (asks for your device password again) and **Delete**. The pencil button on a card also opens **Edit**.
 
-The side menu (the **Menu** button) holds **Add account**, **Import**, **Sync**, **History**, **Settings**, **About** and **Lock now**.
+The side menu (the **Menu** button) holds **Import**, **Export**, **Sync**, **History**, **Settings** and **About**; **Add account** and the lock button sit above the list.
 
 ## 4. Locking
 The vault locks by itself after 5 minutes without use (change it in **Settings**, **Lock automatically after**), when you press **Lock now**, and on a phone when the app leaves the screen. Unlock it with the device password.
@@ -41,7 +41,8 @@ On Android you can also unlock with your **fingerprint or face**: turn it on in 
 - **Lock automatically after:** how long the app waits before locking.
 - **Clear copied codes after:** how long a copied code stays on the clipboard.
 - **Hide codes until I press Show:** keeps codes off the screen until you ask.
+- **Show update notices after an update:** the what's-new dialog after an update; the notes stay under **About** either way.
 - **Change device password:** asks for the current password first. Changing it also removes older copies of the vault that the app made when it updated its file format.
 
 ## 6. Before you rely on it
-Add the same accounts to a second place until you trust the app: a second device through [sync](/sync/), or your recovery codes. The app has no export function yet, so the vault file and the recovery codes are your only ways back.
+Add the same accounts to a second place until you trust the app: a second device through [sync](/sync/), an **encrypted export** of the vault (**Menu → Export**, sealed with a password you choose at export time and imported back on any device or app copy), or your recovery codes.

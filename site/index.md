@@ -38,7 +38,7 @@ title: MFA Provider
   </a>
   <a class="card" href="/accounts/">
     <h2>Organised</h2>
-    <p>Folders, search, and a warning when the same account has been added twice.</p>
+    <p>Folders, search, marks on accounts that produce the same code, and an encrypted export of the whole vault.</p>
   </a>
   <a class="card" href="/developers/">
     <h2>Open source</h2>
@@ -57,4 +57,4 @@ title: MFA Provider
 
 > **Before you start.** A second factor protects your accounts only if you can still get in when a device is lost. Keep the **recovery codes** each service gives you, and read [what to do if you lose a device](/help/#i-lost-my-phone-or-my-pc).
 
-**This is a testing release (version 0.13).** The app is new, and sync in particular has had little use outside the project's own tests, so keep your recovery codes until you have lived with it for a while.
+**This is a beta release (version 0.14).** The app is new, and sync in particular has had little use outside the project's own tests, so keep your recovery codes until you have lived with it for a while.

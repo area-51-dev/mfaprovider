@@ -7,7 +7,7 @@ description: Answers to common problems and questions.
 ## I lost my phone or my PC
 
 - **If sync was on:** install the app on a new device, choose to join sync, and enter the sync file, sync password and sync secret (from your recovery sheet). Your accounts come back.
-- **If sync was off:** the accounts exist only in that device's vault. Without a copy, use each service's own recovery (backup codes, recovery email) to set up a new authenticator.
+- **If sync was off:** the accounts exist only in that device's vault. If you exported before losing it, import the [encrypted export file](/accounts/#moving-or-backing-up-your-vault) on the new device. Without a copy, use each service's own recovery (backup codes, recovery email) to set up a new authenticator.
 - **Lost phone, still have the sync secret?** Change your passwords at the services that matter most first, then set the app up again.
 
 Keep your **backup codes** from each service somewhere safe. They are the way back in when every device is gone.
@@ -38,7 +38,11 @@ Allow the camera permission, hold the code steady in good light, or use the imag
 
 ## Is there an export?
 
-Not yet. Keep your services' own backup codes. Import from Google Authenticator, FreeOTP and plain `otpauth://` link lists is available. See [Accounts](/accounts/).
+Yes. **Menu → Export** writes the whole vault into one encrypted file, sealed with a password you choose at export time; import it back on any device or app copy (**Menu → Import**). Import from Google Authenticator, FreeOTP, plain `otpauth://` link lists and other MFA Provider exports is available on the same screen. See [Accounts](/accounts/).
+
+## The app showed a "what's new" dialog after an update — can I turn it off?
+
+Yes: **Settings → Show update notices after an update**. The notes for every version stay under **About → What's new** either way, so nothing is lost by turning the dialog off.
 
 ## Still stuck?
 

@@ -4,11 +4,14 @@ title: Download
 description: Download MFA Provider for Windows, Linux and Android.
 ---
 
-All downloads are on the project's [releases page](https://github.com/area-51-dev/mfaprovider/releases/latest) on GitHub. Each release lists its files and a `SHA256SUMS.txt`.
+All downloads are on the project's [releases page](https://github.com/area-51-dev/mfaprovider/releases) on GitHub. Each release lists its files and a `SHA256SUMS.txt`.
 
 <div class="buttons">
-  <a class="button" href="https://github.com/area-51-dev/mfaprovider/releases/latest">Latest release</a>
+  <a class="button" href="https://github.com/area-51-dev/mfaprovider/releases">Releases</a>
 </div>
+
+> **The newest release may be marked "Pre-release".** Beta releases carry that mark and are hidden from the "Latest release" link; this page lists all of them.
+{: .note }
 
 ## Check the download
 Every release carries `SHA256SUMS.txt`. Compare the checksum of the file you downloaded with its line in that file.
@@ -46,4 +49,4 @@ Pick the file for your system from the release:
 Not there yet. When it is, this page will say so.
 
 ## Updating
-There is no automatic update yet. When a new version is released, download and install it the same way; your accounts stay in place.
+There is no automatic update yet. When a new version is released, download and install it the same way; your accounts stay in place. After an update the app shows a short **what's new** dialog; you can turn that off in **Settings → Show update notices**, and every version's notes stay under **About**.

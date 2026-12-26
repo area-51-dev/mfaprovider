@@ -23,7 +23,7 @@ Done by the person who owns the app, once, and the key is kept offline. **If thi
 2. Set the version in `app/src-tauri/tauri.conf.json` and add its section to `CHANGELOG.md` (`## [x.y.z] - date`). The workflow refuses a tag that does not match both.
 3. Dry run (publishes nothing): **Actions, Release, Run workflow** on `main`. The `sign` job stops and waits for your approval (the Environment's required reviewer); approve it. Download the artifacts (they are kept 7 days) and try them: the Windows installer on a clean machine, the `.deb` or AppImage on Ubuntu, the `.rpm` (already installed and started by the workflow), the APK on a phone.
 4. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. The workflow builds everything again and creates a **draft** release with the installers, the APK and `SHA256SUMS.txt`, and the changelog section as its notes.
-5. Read the draft, then publish it on GitHub.
+5. Read the draft, then publish it on GitHub. Mark a beta with **pre-release**: pre-releases are hidden from the `/releases/latest` link, so the site links to `/releases` instead (site/download.md). The first official beta, 0.14.0, is published that way.
 
 ## Dependencies changed?
 Re-run `node scripts/supply-chain/cli.mjs notices` and commit `app/src/features/about/third-party-notices.txt`; CI fails when it is stale. The release attaches `mfa-provider.cdx.json` (CycloneDX) made by the same script.

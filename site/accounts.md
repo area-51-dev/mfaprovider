@@ -27,14 +27,17 @@ Open **Import** in the menu and choose the kind of file:
 - **FreeOTP backup (JSON).**
 - **A text file of `otpauth://` links**, one per line (WinAuth and several other apps can produce one).
 
-A ZIP file that holds one of these can be imported too; the app asks for its password if the ZIP is protected. The app shows what would happen (new accounts, accounts already present, anything it cannot read) and changes nothing until you confirm. Files up to 5 MB are accepted.
+A ZIP file that holds one of these can be imported too; the app asks for its password if the ZIP is protected. An **MFA Provider export file** (`.mfaexport`, see below) is imported here as well, after its export password. The app shows what would happen (new accounts, accounts already present, anything it cannot read) and changes nothing until you confirm. Files up to 5 MB are accepted.
 
-An import file contains every secret in the clear. Delete it afterwards, and do not keep it in a cloud folder.
+An import file from another app contains every secret in the clear. Delete it afterwards, and do not keep it in a cloud folder.
+
+## Moving or backing up your vault
+**Menu → Export** writes the whole vault — accounts, and optionally the folders — into one **encrypted export file** (`.mfaexport`). You choose a password for it at export time; the file is sealed before it reaches the disk, and the bytes never pass through the app's window. Import it back (**Menu → Import**) on any device or app copy: it is the way to move from one app build to another, or to keep a sealed copy of your vault outside the device. As with any secret-bearing file, delete the export after you have imported it, or keep it somewhere safe.
 
 ## Organising
-- **Folders:** make folders for groups of accounts, put accounts into them (move them, or drag them on a computer), merge folders and sort them. Searching reaches into folders.
+- **Folders:** make folders for groups of accounts, put accounts into them (move them, or drag them on a computer), merge folders and sort them. Searching reaches into folders. Folders that share a name under the same parent can be merged in one go: the merge screen shows them all, and one merge leaves one folder.
 - **Select:** choose several accounts to move or delete together.
-- **Look-alikes:** if the same code or folder was added twice (easy to do after a sync), the app points it out and lets you tick the older copies and delete them.
+- **Duplicates:** accounts that produce the same code are marked on their card, and the mark shows every account that holds that code; the comparison merges each account's stored settings with the defaults, so an account that leaves a setting out matches one that stores it explicitly. A closed notice ("Some items appear more than once") lists the groups and lets you tick the older copies and delete them.
 - **History:** the menu's **History** lists what happened on this device (accounts added, edited or deleted, what each sync brought in and sent, failures and their reasons). It is kept inside the encrypted vault, holds the last 500 events, and you can clear it.
 
 ## Seeing a secret key

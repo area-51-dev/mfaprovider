@@ -1,6 +1,6 @@
 # Sync: how your accounts get to your other devices
 
-> **Status: working, lightly tested, not security-reviewed.** The app can turn sync on, join, sync by itself and on request, show the sync secret and turn sync off, on computers and Android phones, with several sync files (targets) per device. It has been tried between a Windows PC and one Android phone with files in OneDrive and Google Drive, and has had little real-world use beyond that. **Not built yet:** syncing while the vault is locked or the app is in the background (by design, see below), a new master key, repairing or moving the file, scanning the secret as a QR code, and finding conflicted copies of the file (OneDrive can make one, see Limits). Sections below that need these say so. The design ([ADR-0018](adr/0018-sync-keys-secrets-and-merge-rules.md)) and the [file format](specs/sync-format-v1.md) are accepted; nothing here has had a security review.
+> **Status: working, lightly tested, not security-reviewed.** The app can turn sync on, join, sync by itself and on request, show the sync secret and turn sync off, on computers and Android phones, with several sync files (targets) per device. It has been tried between a Windows PC and one Android phone with files in OneDrive and Google Drive, and has had little real-world use beyond that. **Not built yet:** syncing while the vault is locked or the app is in the background (by design, see below), a new master key, repairing or moving the file, and finding conflicted copies of the file (OneDrive can make one, see Limits). Sections below that need these say so. The design ([ADR-0018](adr/0018-sync-keys-secrets-and-merge-rules.md)) and the [file format](specs/sync-format-v1.md) are accepted; nothing here has had a security review.
 
 Add an account on one device and it appears on the others. There is no mfa-provider server: your devices share one **encrypted file** that you place where your own cloud app (or Syncthing, or similar) carries it between them. Sync is off until you turn it on.
 
@@ -50,12 +50,12 @@ flowchart TD
 ```
 
 ## Using sync
-Press **Sync** above your account list. On a computer you choose the file in the usual file dialog; on a phone, in the system's file picker, where your cloud app (for example OneDrive or Google Drive) offers its folders.
+Open **Sync** from the menu (the **Menu** button), or through the sync icon next to the lock button. On a computer you choose the file in the usual file dialog; on a phone, in the system's file picker, where your cloud app (for example OneDrive or Google Drive) offers its folders.
 
 ### Turn it on (first device)
 1. Press **Turn on sync…** and choose where the sync file goes, in a folder your cloud app carries. On a phone the picker creates an empty file first; if you stop before the last step, delete that empty file yourself. **OneDrive does not offer "create a file" to other apps, so it is missing from that list.** For OneDrive, make an empty file named `mfa-provider.mfasync` in the folder yourself (for example on your computer), wait until it has synced, then press **Use an empty file I made…** and pick it. A file that holds only blank space is fine; one that holds anything else is refused.
 2. Name the sync, for example "Personal" or "Work". The name is kept in the sync file, where anyone who has the file can read it, so give nothing private away. Every device that joins shows the same name, and your password manager files this sync's password and secret under it. Two syncs on one device cannot have the same name (capitals do not count).
-3. Choose a sync password. A long passphrase that you use nowhere else is best. One rated below "Fair" is refused ([ADR-0024](adr/0024-password-strength-meter.md), proposed); aim for "Strong", because whoever gets the file and the secret can keep guessing.
+3. Choose a sync password. A long passphrase that you use nowhere else is best. One rated below "Fair" is refused ([ADR-0024](adr/0024-password-strength-meter.md)); aim for "Strong", because whoever gets the file and the secret can keep guessing.
 4. The app shows the sync secret. Save your **recovery sheet** (see below), tick that you have, and press **Turn on sync**. Only now is the file written. If the app locks before that, for example because you minimise it, start again: you get a new secret.
 
 ### Add another device
@@ -108,7 +108,7 @@ An icon beside **Lock** appears while sync is on and either automatic sync is of
 It is your own record of the sync secret. The app shows the secret as text and as a QR code but cannot print or save it yet, so write it down. It holds **no password**. Keep it offline, away from the sync password, like a spare key. **If you lose all your joined devices and the sheet, nobody can open the sync file**, not even with the right password.
 
 ### Changes that ask for the device password
-*Of these, the app so far offers showing the secret, changing the sync password and turning sync off, for one target at a time. Turning sync off does not delete the file.*
+*Of these, the app so far offers showing the secret, changing the sync password, reconnecting to the file and turning sync off, for one target at a time. Turning sync off does not delete the file.*
 
 Showing the sync secret, changing the sync password, creating a new master key, repairing the sync file, moving it, reconnecting to it and turning sync off ask for your **device password** again ([ADR-0020](adr/0020-device-password-before-changing-sync.md), [ADR-0025](adr/0025-device-password-before-moving-the-sync-file.md)). A fingerprint does not replace it. A repair is offered only for a missing or damaged file and asks for the sync password twice, because a broken file offers nothing to check it against.
 
@@ -119,12 +119,14 @@ Showing the sync secret, changing the sync password, creating a new master key, 
 - At most 500 events are kept; the oldest go first. Names of deleted accounts stay in it until you press **Clear history**.
 
 ### Things that are here twice
-After a sync (or an import, or a move) the same code, or two folders with the same name, can appear twice. The account list then shows a closed warning, **Some things are here twice**. Open it to see each double with its folder, the sync it belongs to and when it was last edited. Tick what to delete and press **Delete selected**; **Tick the older exact copies** only pre-ticks the older of identical copies and deletes nothing by itself. Deleting every copy of an account asks an extra question, because you would lose the account. Deleting a folder keeps its accounts.
+After a sync (or an import, or a move) the same code, or two folders with the same name, can appear twice. Accounts that produce the same code are marked on their card, and the mark shows every account that holds that code; the comparison merges each account's stored settings with the defaults, so an account that leaves a setting out matches one that stores it explicitly. The account list also shows a closed warning, **Some items appear more than once**, grouping the doubles. Open it to see each group with its folder, the sync it belongs to and when it was last edited. Tick what to delete and press **Delete selected**; **Tick the older exact copies** only pre-ticks the older of identical copies and deletes nothing by itself. Deleting every copy of an account asks an extra question, because you would lose the account. Deleting a folder keeps its accounts.
 
-**Merge into…** (when editing a folder, or **Merge them…** in the warning above) joins two folders into one: you choose the one that stays, see a preview, identical accounts are dropped, and near-duplicates are asked about ([ADR-0039](adr/0039-merging-folders.md)).
+Folders that share a name under the same parent are offered as one group: the merge screen shows all of them, and one merge leaves a single folder, keeping accounts that differ only in what the person sees unless you say otherwise ([ADR-0054](adr/0054-merge-folder-group.md)). **Merge into…** (when editing a folder) joins two folders into one: you choose the one that stays, see a preview, identical accounts are dropped, and near-duplicates are asked about ([ADR-0039](adr/0039-merging-folders.md)).
+
+Conflicts — changes that meet from two devices, or an import that meets the vault — are gathered in one notice instead of arriving one by one, and it says which side each folder or account came from.
 
 ## Password managers
-The app names each secret, so a password manager can keep them apart ([ADR-0021](adr/0021-password-manager-names.md), proposed). The sync screens show the two sync names where you type the sync password or the secret. Where the app shows the sync secret (when you turn sync on, and under **Show sync secret…**), a form of its own holds it, so that your manager can offer to save it: press **Save in my password manager**. Whether the manager offers to save has not been tried yet.
+The app names each secret, so a password manager can keep them apart ([ADR-0021](adr/0021-password-manager-names.md)). The sync screens show the two sync names where you type the sync password or the secret. Where the app shows the sync secret (when you turn sync on, and under **Show sync secret…**), a form of its own holds it, so that your manager can offer to save it: press **Save in my password manager**. Whether the manager offers to save has not been tried yet.
 
 | Secret | Name (the "user name" of the entry) |
 |---|---|
@@ -166,7 +168,7 @@ They need the sync secret **and** the sync password. The secret is 128 random bi
 Before a sync is added, the app says this in a warning: the file leaves your device, a cloud provider may keep every version of it for years, and a copy can be guessed at offline without limit. So choose a long passphrase you use nowhere else, keep the recovery sheet away from the cloud that holds the file, and remember that changing the password does not change old copies the provider kept.
 
 ### If someone can change the file
-*The app cannot yet repair the file or change the sync password.*
+*The app cannot yet repair a damaged file; changing the sync password is offered (below).*
 
 They can delete it, damage it or put back an old version. They cannot read it or slip in accounts without the master key.
 - A damaged or altered file is reported and **not** overwritten. Your local vaults are intact; you can write a fresh sync file.
