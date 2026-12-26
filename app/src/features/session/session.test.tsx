@@ -245,6 +245,9 @@ describe("SessionGate", () => {
     const api = fakeApi({ vaultStatus: status });
     render(withApi(api, <SessionGate>{open}</SessionGate>));
     await screen.findByText("the vault is open");
+    // The visibility listener attaches in a passive effect after the unlock commit; flush it, or a
+    // dispatch racing ahead of it is lost (seen once on a loaded CI runner).
+    await act(async () => {});
     act(() => hideDocument("hidden"));
     expect(api.reportBackgrounded).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("heading", { name: "Unlock" })).toBeInTheDocument();
@@ -255,6 +258,7 @@ describe("SessionGate", () => {
     const api = fakeApi({ vaultStatus: vi.fn().mockResolvedValue({ exists: true, unlocked: true }) });
     render(withApi(api, <SessionGate>{open}</SessionGate>));
     await screen.findByText("the vault is open");
+    await act(async () => {});
     act(() => hideDocument("visible"));
     expect(api.reportBackgrounded).not.toHaveBeenCalled();
     expect(api.reportForegrounded).toHaveBeenCalledTimes(1);
