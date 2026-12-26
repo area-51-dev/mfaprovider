@@ -157,6 +157,22 @@ export function SettingsScreen({
         />
         <Label htmlFor="two-columns">Show cards two to a row (try-out)</Label>
       </div>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <input
+            id="update-notices"
+            type="checkbox"
+            checked={settings.showUpdateNotices}
+            onChange={(event) =>
+              void update({ ...settings, showUpdateNotices: event.target.checked })
+            }
+          />
+          <Label htmlFor="update-notices">Show update notices after an update</Label>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          The what&apos;s-new dialog and any later ones. The notes stay under About either way.
+        </p>
+      </div>
       {biometrics?.available && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">

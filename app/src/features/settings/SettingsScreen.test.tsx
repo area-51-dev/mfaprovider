@@ -141,6 +141,14 @@ describe("SettingsScreen", () => {
     expect(loadSettings().hideCodes).toBe(false);
   });
 
+  it("shows update notices by default and remembers turning that off", async () => {
+    open();
+    const box = screen.getByLabelText("Show update notices after an update");
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    expect(loadSettings().showUpdateNotices).toBe(false);
+  });
+
   it("reports when the core refuses a change", async () => {
     open(vi.fn().mockRejectedValue(new IpcCallError({ code: "locked", message: null })));
     await userEvent.selectOptions(screen.getByLabelText("Lock automatically after"), "1");

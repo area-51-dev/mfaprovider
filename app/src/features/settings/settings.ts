@@ -6,6 +6,8 @@ export interface Settings {
   hideCodes: boolean;
   /** Cards two to a row, each half as wide (a try-out the user can switch off). */
   twoColumns: boolean;
+  /** Update notices (the what's-new dialog and later ones) appear after an update. */
+  showUpdateNotices: boolean;
 }
 
 export const IDLE_LOCK_OPTIONS: (number | null)[] = [1, 5, 15, 30, null];
@@ -16,6 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   clipboardClearSeconds: 30,
   hideCodes: true,
   twoColumns: false,
+  showUpdateNotices: true,
 };
 
 const STORAGE_KEY = "mfa-settings";
@@ -32,6 +35,10 @@ export function parseSettings(raw: unknown): Settings {
       : DEFAULT_SETTINGS.clipboardClearSeconds,
     hideCodes: typeof candidate.hideCodes === "boolean" ? candidate.hideCodes : DEFAULT_SETTINGS.hideCodes,
     twoColumns: typeof candidate.twoColumns === "boolean" ? candidate.twoColumns : DEFAULT_SETTINGS.twoColumns,
+    showUpdateNotices:
+      typeof candidate.showUpdateNotices === "boolean"
+        ? candidate.showUpdateNotices
+        : DEFAULT_SETTINGS.showUpdateNotices,
   };
 }
 

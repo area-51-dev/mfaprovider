@@ -10,6 +10,10 @@ export const WHATS_NEW: Record<string, readonly string[]> = {
     "Accounts that produce the same code are marked on their card; the mark shows every account that holds the code.",
     "This what's-new dialog appears after every update.",
   ],
+  "0.15.0": [
+    "Update notices can be shown or hidden in Settings; the notes stay under About either way.",
+    "When several updates arrived at once, the notes list every version you missed, newest first.",
+  ],
 };
 
 const SEEN_KEY = "mfa-whats-new-seen";
@@ -19,19 +23,38 @@ export function notesFor(version: string): readonly string[] | null {
   return WHATS_NEW[version] ?? null;
 }
 
+/** Negative when `a` is older than `b`, positive when newer, 0 when equal; each number on its own. */
+export function compareVersions(a: string, b: string): number {
+  const part = (version: string, index: number) => Number(version.split(".")[index] ?? 0);
+  for (let index = 0; index < 3; index += 1) {
+    const difference = part(a, index) - part(b, index);
+    if (difference !== 0) {
+      return difference;
+    }
+  }
+  return 0;
+}
+
 /** Every version with notes, newest first — the order the About page lists them in. */
 export function whatsNewVersions(source: Record<string, readonly string[]> = WHATS_NEW): string[] {
-  const part = (version: string, index: number) => Number(version.split(".")[index] ?? 0);
-  const byNewness = (a: string, b: string) => {
-    for (let index = 0; index < 3; index += 1) {
-      const difference = part(b, index) - part(a, index);
-      if (difference !== 0) {
-        return difference;
-      }
-    }
-    return 0;
-  };
-  return Object.keys(source).sort(byNewness);
+  return Object.keys(source).sort((a, b) => compareVersions(b, a));
+}
+
+/** One version's notes for the dialog. */
+export interface ReleaseNotes {
+  version: string;
+  notes: readonly string[];
+}
+
+/**
+ * The notes a device has not seen: every version newer than the last one it saw, newest first, or
+ * all of them when it never saw any. A device that updates past a version without seeing its notes
+ * still gets them, instead of skipping ahead.
+ */
+export function unseenNotes(stored: string | null): ReleaseNotes[] {
+  return whatsNewVersions()
+    .filter((version) => stored === null || compareVersions(version, stored) > 0)
+    .map((version) => ({ version, notes: notesFor(version) ?? [] }));
 }
 
 /** The version whose notes the device has already shown; null when it has never shown any. */
@@ -50,9 +73,4 @@ export function saveSeenVersion(version: string): void {
   } catch {
     // The dialog then appears again at the next start, which is harmless.
   }
-}
-
-/** Whether the dialog should appear for `current`: it has notes, and this device has not shown them. */
-export function showWhatsNew(stored: string | null, current: string): boolean {
-  return notesFor(current) !== null && stored !== current;
 }

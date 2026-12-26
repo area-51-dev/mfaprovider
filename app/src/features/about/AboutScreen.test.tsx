@@ -32,10 +32,8 @@ describe("AboutScreen what's new", () => {
       </ApiContext.Provider>,
     );
     const section = screen.getByLabelText("What's new");
-    expect(within(section).getByText("0.14.0")).toBeInTheDocument();
-    expect(within(section).getByText("0.14.0").closest("details")).toHaveAttribute("open");
-    expect(
-      within(section).getByText(/Save the whole vault to one encrypted file/),
-    ).toBeInTheDocument();
+    expect(within(section).getByText("0.15.0").closest("details")).toHaveAttribute("open");
+    expect(within(section).getByText("0.14.0").closest("details")).not.toHaveAttribute("open");
+    expect(within(section).getByText(/Update notices can be shown or hidden/)).toBeInTheDocument();
   });
 });

@@ -15,16 +15,21 @@ afterEach(() => {
 
 describe("parseSettings", () => {
   it("keeps valid values, including 'never lock'", () => {
-    expect(parseSettings({ idleLockMinutes: 15, clipboardClearSeconds: 60, hideCodes: false })).toEqual({
+    expect(
+      parseSettings({ idleLockMinutes: 15, clipboardClearSeconds: 60, hideCodes: false }),
+    ).toEqual({
       idleLockMinutes: 15,
       clipboardClearSeconds: 60,
       hideCodes: false,
       twoColumns: false,
+      showUpdateNotices: true,
     });
     expect(parseSettings({ twoColumns: true }).twoColumns).toBe(true);
     expect(parseSettings({ twoColumns: "yes" }).twoColumns).toBe(false);
     expect(parseSettings({}).hideCodes).toBe(true);
     expect(parseSettings({ hideCodes: "no" }).hideCodes).toBe(true);
+    expect(parseSettings({ showUpdateNotices: false }).showUpdateNotices).toBe(false);
+    expect(parseSettings({ showUpdateNotices: "no" }).showUpdateNotices).toBe(true);
     expect(parseSettings({ idleLockMinutes: null, clipboardClearSeconds: 10 }).idleLockMinutes).toBeNull();
   });
 
@@ -43,7 +48,13 @@ describe("storage", () => {
   });
 
   it("round-trips, including 'never lock'", () => {
-    const chosen = { idleLockMinutes: null, clipboardClearSeconds: 120, hideCodes: false, twoColumns: true };
+    const chosen = {
+      idleLockMinutes: null,
+      clipboardClearSeconds: 120,
+      hideCodes: false,
+      twoColumns: true,
+      showUpdateNotices: false,
+    };
     saveSettings(chosen);
     expect(loadSettings()).toEqual(chosen);
   });

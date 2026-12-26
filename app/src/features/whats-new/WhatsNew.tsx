@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -9,57 +9,51 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useApi } from "@/ipc/api-context";
+import { loadSettings } from "@/features/settings/settings";
 
-import { loadSeenVersion, notesFor, saveSeenVersion } from "./whats-new";
+import { type ReleaseNotes, loadSeenVersion, saveSeenVersion, unseenNotes } from "./whats-new";
 
 /**
- * Shows the current version's notes once per version, after an update (TASK-0085). Dismissable,
- * and the version is only remembered once the dialog is closed, so a start that never reaches the
- * dialog shows it again.
+ * Shows the notes a device has not seen, once, after an update (TASK-0085, TASK-0086). Settings can
+ * turn the notice off; the versions are only remembered once the dialog is closed, so a start that
+ * never reaches the dialog shows them again.
  */
 export function WhatsNew() {
-  const api = useApi();
-  const [version, setVersion] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
+  const [entries, setEntries] = useState<ReleaseNotes[]>(() =>
+    loadSettings().showUpdateNotices ? unseenNotes(loadSeenVersion()) : [],
+  );
 
-  useEffect(() => {
-    let current = true;
-    api
-      .appVersion()
-      .then((found) => {
-        if (!current) {
-          return;
-        }
-        setVersion(found);
-        setOpen(notesFor(found) !== null && loadSeenVersion() !== found);
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, [api]);
-
-  const notes = version === null ? null : notesFor(version);
-  if (!open || version === null || notes === null) {
+  if (entries.length === 0) {
     return null;
   }
+  const latest = entries[0].version;
   const close = () => {
-    saveSeenVersion(version);
-    setOpen(false);
+    saveSeenVersion(latest);
+    setEntries([]);
   };
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+    <Dialog open onOpenChange={(next) => !next && close()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>What&apos;s new in {version}</DialogTitle>
-          <DialogDescription>What changed in this version.</DialogDescription>
+          <DialogTitle>What&apos;s new</DialogTitle>
+          <DialogDescription>
+            {entries.length === 1
+              ? `What changed in ${latest}.`
+              : "What changed in the versions you have not seen."}
+          </DialogDescription>
         </DialogHeader>
-        <ul className="flex list-disc flex-col gap-2 pl-4">
-          {notes.map((note) => (
-            <li key={note}>{note}</li>
+        <div className="flex max-h-[60vh] flex-col gap-3 overflow-auto">
+          {entries.map((entry) => (
+            <section key={entry.version}>
+              <h3 className="text-sm font-semibold">{entry.version}</h3>
+              <ul className="mt-1 list-disc pl-4">
+                {entry.notes.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
         <DialogFooter>
           <Button onClick={close}>Got it</Button>
         </DialogFooter>

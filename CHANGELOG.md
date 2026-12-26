@@ -5,6 +5,13 @@ All notable changes to this project are written here. The format follows
 version for a change that breaks what people rely on, a minor one for a new feature, a patch for a fix. The
 Android version code is derived from it (0.13.0 is 13000), so a version can never go down.
 
+## [0.15.0] - unreleased
+
+Control over the update notices the 0.14.0 beta introduced (TASK-0086).
+
+- **Notice control:** Settings gains "Show update notices"; turning it off silences the what's-new dialog and any later notice dialog, while the About page keeps listing every version's notes.
+- **Missed notes are queued:** a device that updates past a version without seeing its notes shows them together, newest first, instead of skipping ahead.
+
 ## [0.14.0] - unreleased
 
 The testing round after the first public release: getting a vault from one device to another, and cleaning up what testing brought in (TASK-0078, TASK-0080, TASK-0081, TASK-0082).
