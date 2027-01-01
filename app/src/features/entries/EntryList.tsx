@@ -369,7 +369,7 @@ export function EntryList({
           >
             <ArrowLeft />
           </Button>
-          <FolderBadge color={open.color} icon={open.icon} />
+          <FolderBadge color={open.color} icon={open.icon} image={open.icon_image} />
           <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{open.name}</h2>
           <Button
             variant="ghost"

@@ -1103,6 +1103,7 @@ pub(super) mod test_support {
             params: [("digits".to_owned(), "8".to_owned())].into(),
             icon: None,
             website: None,
+            icon_image_base64: None,
             tags: vec![],
             notes: String::new(),
         }
@@ -3056,6 +3057,7 @@ mod tests {
             name: "Work".into(),
             color: "blue".into(),
             icon: "briefcase".into(),
+            icon_image_base64: None,
         }
     }
 

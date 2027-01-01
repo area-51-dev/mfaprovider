@@ -51,7 +51,7 @@ describe("making a folder", () => {
     await user.click(screen.getByRole("radio", { name: "Icon bank" }));
     await user.click(screen.getByRole("button", { name: "Make folder" }));
 
-    expect(api.addFolder).toHaveBeenCalledWith({ name: "Banks", color: "green", icon: "bank" });
+    expect(api.addFolder).toHaveBeenCalledWith({ name: "Banks", color: "green", icon: "bank", icon_image_base64: null });
     expect(onDone).toHaveBeenCalled();
   });
 
@@ -59,7 +59,23 @@ describe("making a folder", () => {
     const { api, user } = open(null);
     await user.type(screen.getByLabelText("Folder name"), "A");
     await user.click(screen.getByRole("button", { name: "Make folder" }));
-    expect(api.addFolder).toHaveBeenCalledWith({ name: "A", color: "blue", icon: "folder" });
+    expect(api.addFolder).toHaveBeenCalledWith({ name: "A", color: "blue", icon: "folder", icon_image_base64: null });
+  });
+
+  it("makes a folder with an uploaded icon image", async () => {
+    const { api, user } = open(null);
+    await user.type(screen.getByLabelText("Folder name"), "Banks");
+    await user.upload(
+      screen.getByLabelText("Upload…"),
+      new File([new Uint8Array([1, 2, 3])], "icon.png", { type: "image/png" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Make folder" }));
+    expect(api.addFolder).toHaveBeenCalledWith({
+      name: "Banks",
+      color: "blue",
+      icon: "folder",
+      icon_image_base64: "AQID",
+    });
   });
 
   it("does not call the core without a name", async () => {
@@ -97,6 +113,29 @@ describe("changing a folder", () => {
       icon_image_base64: null,
       clear_icon_image: false,
     });
+  });
+
+  it("sends a replaced icon image", async () => {
+    const { api, user } = open({ ...work, icon_image: "AAA" });
+    await user.upload(
+      screen.getByLabelText("Replace…"),
+      new File([new Uint8Array([4, 5, 6])], "icon.png", { type: "image/png" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.editFolder).toHaveBeenCalledWith(
+      "f1",
+      expect.objectContaining({ icon_image_base64: "BAUG", clear_icon_image: false }),
+    );
+  });
+
+  it("removes the stored icon image", async () => {
+    const { api, user } = open({ ...work, icon_image: "AAA" });
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.editFolder).toHaveBeenCalledWith(
+      "f1",
+      expect.objectContaining({ icon_image_base64: null, clear_icon_image: true }),
+    );
   });
 
   it("asks before deleting and says the accounts are kept", async () => {

@@ -99,6 +99,7 @@ describe("requests", () => {
       params: { algorithm: "SHA1", digits: "6", period: "30" },
       icon: null,
       website: null,
+      icon_image_base64: null,
       tags: ["x", "y"],
       notes: "",
     });
@@ -131,5 +132,44 @@ describe("requests", () => {
     const changed = { ...baseline, params: { algorithm: "SHA1", digits: "6", period: "30" } };
     expect(toChangesRequest(baseline, changed, true).params).toEqual(changed.params);
     expect(toChangesRequest(baseline, changed, false).params).toBeNull();
+  });
+
+  it("carries a typed website and a picked icon image into a new entry", () => {
+    const values = {
+      ...blankValues(types),
+      issuer: "I",
+      account: "a",
+      secret: "JBSWY3DP",
+      website: " https://example.com ",
+      iconImage: { base64: "AAA", mime: "image/png" },
+    };
+    const request = toNewEntryRequest(values);
+    expect(request.website).toBe("https://example.com");
+    expect(request.icon_image_base64).toBe("AAA");
+  });
+
+  it("sends the website and the icon image only when they changed", () => {
+    const baseline = valuesOf(entry, types);
+    const untouched = toChangesRequest(baseline, baseline, true);
+    expect(untouched.website).toBeNull();
+    expect(untouched.icon_image_base64).toBeNull();
+    expect(untouched.clear_icon_image).toBe(false);
+
+    const typed = {
+      ...baseline,
+      website: "https://example.com",
+      iconImage: { base64: "AAA", mime: "image/png" },
+    };
+    const changed = toChangesRequest(baseline, typed, true);
+    expect(changed.website).toBe("https://example.com");
+    expect(changed.icon_image_base64).toBe("AAA");
+    expect(changed.clear_icon_image).toBe(false);
+
+    // An emptied website field removes the stored one; the icon goes with its flag.
+    const emptied = { ...typed, website: "   ", iconImage: null, clearIconImage: true };
+    const removed = toChangesRequest(baseline, emptied, true);
+    expect(removed.website).toBe("");
+    expect(removed.icon_image_base64).toBeNull();
+    expect(removed.clear_icon_image).toBe(true);
   });
 });

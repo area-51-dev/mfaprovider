@@ -291,6 +291,8 @@ pub struct NewEntryRequest {
     pub params: BTreeMap<String, String>,
     pub icon: Option<String>,
     pub website: Option<String>,
+    /// The uploaded icon image as base64 text; it goes through the icon pipeline.
+    pub icon_image_base64: Option<String>,
     pub tags: Vec<String>,
     pub notes: String,
 }
@@ -692,6 +694,10 @@ impl TryFrom<NewEntryRequest> for NewEntry {
     type Error = IpcError;
 
     fn try_from(request: NewEntryRequest) -> Result<Self, IpcError> {
+        let icon_image = match request.icon_image_base64 {
+            None => None,
+            Some(text) => Some(prepare_icon(&text)?),
+        };
         Ok(Self {
             otp_type: request.otp_type,
             issuer: request.issuer,
@@ -700,7 +706,7 @@ impl TryFrom<NewEntryRequest> for NewEntry {
             params: to_params(request.params),
             icon: request.icon,
             website: request.website,
-            icon_image: None,
+            icon_image,
             tags: request.tags,
             notes: request.notes,
         })
@@ -924,6 +930,34 @@ mod tests {
         let new = NewEntry::try_from(request).unwrap();
         assert_eq!(new.secret.as_bytes(), b"foobar");
         assert_eq!(new.params.get("digits"), Some("8"));
+    }
+
+    #[test]
+    fn a_new_entry_request_can_carry_an_icon_image() {
+        let request: NewEntryRequest = serde_json::from_value(serde_json::json!({
+            "otp_type": "totp", "issuer": "I", "account": "a",
+            "secret_base32": "MZXW6YTBOI", "params": {},
+            "icon": null, "website": null, "tags": [], "notes": "",
+            "icon_image_base64": STANDARD.encode(small_png())
+        }))
+        .unwrap();
+        let new = NewEntry::try_from(request).unwrap();
+        assert_eq!(
+            new.icon_image,
+            Some(mfa_formats::icon::prepare_icon(&small_png()).unwrap())
+        );
+
+        let not_an_image: NewEntryRequest = serde_json::from_value(serde_json::json!({
+            "otp_type": "totp", "issuer": "I", "account": "a",
+            "secret_base32": "MZXW6YTBOI", "params": {},
+            "icon": null, "website": null, "tags": [], "notes": "",
+            "icon_image_base64": STANDARD.encode(b"hello")
+        }))
+        .unwrap();
+        assert_eq!(
+            NewEntry::try_from(not_an_image).unwrap_err().code,
+            IpcErrorCode::InvalidInput
+        );
     }
 
     #[test]

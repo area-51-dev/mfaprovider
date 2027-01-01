@@ -7,7 +7,7 @@ import { useApi } from "@/ipc/api-context";
 import type { DraftView } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
 
-import { fileToBase64 } from "./file-to-base64";
+import { fileToBase64 } from "@/lib/file-to-base64";
 
 /** Choose a PNG or JPEG with a QR code; only the core ever reads what the code says. */
 export function ImageStep({

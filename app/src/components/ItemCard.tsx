@@ -26,3 +26,18 @@ export function ItemBadge({ className, children }: { className?: string; childre
   );
 }
 
+/** The item's badge: its stored icon image (always PNG) when there is one, the fallback when not. */
+export function ItemIcon({ image, fallback }: { image: string | null; fallback: ReactNode }) {
+  if (image === null) {
+    return <ItemBadge>{fallback}</ItemBadge>;
+  }
+  return (
+    <span
+      aria-hidden
+      className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted"
+    >
+      <img src={`data:image/png;base64,${image}`} alt="" className="size-full object-contain" />
+    </span>
+  );
+}
+

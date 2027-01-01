@@ -1,7 +1,7 @@
 import { Eye, EyeOff, GripVertical, Pencil, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { CARD_CLASS, CARD_TITLE_CLASS, ItemBadge } from "@/components/ItemCard";
+import { CARD_CLASS, CARD_TITLE_CLASS, ItemIcon } from "@/components/ItemCard";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -140,7 +140,12 @@ export function EntryRow({
       </Button>
     </div>
   );
-  const badge = <ItemBadge>{entry.issuer.trim().charAt(0).toUpperCase() || "?"}</ItemBadge>;
+  const badge = (
+    <ItemIcon
+      image={entry.icon_image}
+      fallback={entry.issuer.trim().charAt(0).toUpperCase() || "?"}
+    />
+  );
   return (
     <ContextMenu>
       <ContextMenuTrigger

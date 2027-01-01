@@ -413,6 +413,7 @@ fn folder_request(name: &str) -> super::folder_service::NewFolderRequest {
         name: name.into(),
         color: "blue".into(),
         icon: "briefcase".into(),
+        icon_image_base64: None,
     }
 }
 

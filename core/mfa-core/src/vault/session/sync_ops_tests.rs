@@ -1031,6 +1031,7 @@ fn folders_merged_on_one_device_are_merged_on_the_other_after_a_sync() {
         name: name.into(),
         color: "blue".into(),
         icon: "briefcase".into(),
+        icon_image: None,
         parent: None,
     };
     let theirs = pair.first.session.add_folder(folder("Work")).unwrap();

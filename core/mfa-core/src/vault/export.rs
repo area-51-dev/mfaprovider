@@ -233,6 +233,7 @@ fn plan_one(
             name,
             color: folder.color.clone(),
             icon: folder.icon.clone(),
+            icon_image: folder.icon_image.clone(),
             parent,
         }),
     })
@@ -556,6 +557,7 @@ mod tests {
                 name: "New".into(),
                 color: "blue".into(),
                 icon: "briefcase".into(),
+                icon_image: None,
                 parent: Some(id(11)),
             })
         );
@@ -648,6 +650,7 @@ mod tests {
                     name: "Work".into(),
                     color: "blue".into(),
                     icon: "briefcase".into(),
+                    icon_image: None,
                     parent: None,
                 },
             )],
@@ -677,6 +680,7 @@ mod tests {
                     name: "Work".into(),
                     color: "blue".into(),
                     icon: "briefcase".into(),
+                    icon_image: None,
                     parent: None,
                 },
             )],
@@ -791,6 +795,7 @@ mod tests {
                     name: "Mail".into(),
                     color: "blue".into(),
                     icon: "briefcase".into(),
+                    icon_image: None,
                     parent: None,
                 },
             )],

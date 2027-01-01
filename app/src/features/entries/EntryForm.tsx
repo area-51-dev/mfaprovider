@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
+import { IconUpload } from "@/components/icon";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/notice";
@@ -205,6 +206,23 @@ function FormBody({
 
         <TextField id="issuer" label="Issuer" value={values.issuer} onChange={(issuer) => change({ issuer })} />
         <TextField id="account" label="Account" value={values.account} onChange={(account) => change({ account })} />
+
+        {!draft && (
+          <>
+            <TextField
+              id="website"
+              label="Website"
+              value={values.website}
+              onChange={(website) => change({ website })}
+            />
+            <IconUpload
+              image={values.iconImage}
+              disabled={busy}
+              onPick={(iconImage) => change({ iconImage, clearIconImage: false })}
+              onClear={() => change({ iconImage: null, clearIconImage: true })}
+            />
+          </>
+        )}
 
         {draft ? (
           <p className="text-sm text-muted-foreground">

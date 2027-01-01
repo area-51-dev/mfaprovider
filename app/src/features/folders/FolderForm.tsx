@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 
+import { IconUpload } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,6 +10,7 @@ import { describeError } from "@/ipc/error-message";
 import type { FolderView } from "@/ipc/generated/FolderView";
 import type { SyncTargetView } from "@/ipc/generated/SyncTargetView";
 import { useSyncTargets } from "@/features/sync/useSyncTargets";
+import { STORED_ICON_MIME, type IconImage } from "@/lib/icon";
 
 import { countText } from "./FolderCard";
 import { MergeFolder } from "./MergeFolder";
@@ -48,6 +50,10 @@ export function FolderForm({
   const [name, setName] = useState(folder?.name ?? "");
   const [color, setColor] = useState(folder?.color ?? DEFAULT_COLOR);
   const [icon, setIcon] = useState(folder?.icon ?? DEFAULT_ICON);
+  const [iconImage, setIconImage] = useState<IconImage | null>(
+    folder?.icon_image ? { base64: folder.icon_image, mime: STORED_ICON_MIME } : null,
+  );
+  const [clearIconImage, setClearIconImage] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -83,11 +89,16 @@ export function FolderForm({
               name,
               color,
               icon,
-              icon_image_base64: null,
-              clear_icon_image: false,
+              icon_image_base64: clearIconImage ? null : (iconImage?.base64 ?? null),
+              clear_icon_image: clearIconImage,
             })
             .then(() => id)
-        : await api.addFolder({ name, color, icon });
+        : await api.addFolder({
+            name,
+            color,
+            icon,
+            icon_image_base64: iconImage?.base64 ?? null,
+          });
       if (place !== was) {
         await api.placeFolder(saved, place === THIS_DEVICE_ONLY ? null : place);
       }
@@ -130,7 +141,7 @@ export function FolderForm({
     <form className="flex flex-col gap-4" onSubmit={save}>
       <h2 className="text-lg font-semibold">{folder ? "Edit folder" : "New folder"}</h2>
       <div className="flex items-center gap-3">
-        <FolderBadge color={color} icon={icon} />
+        <FolderBadge color={color} icon={icon} image={iconImage?.base64 ?? null} />
         <div className="flex flex-1 flex-col gap-2">
           <Label htmlFor="folder-name">Folder name</Label>
           <Input
@@ -180,6 +191,18 @@ export function FolderForm({
           ))}
         </div>
       </fieldset>
+      <IconUpload
+        image={iconImage}
+        disabled={busy}
+        onPick={(picked) => {
+          setIconImage(picked);
+          setClearIconImage(false);
+        }}
+        onClear={() => {
+          setIconImage(null);
+          setClearIconImage(true);
+        }}
+      />
       {targets.length > 0 && (
         <div className="flex flex-col gap-2">
           <Label htmlFor="folder-keep-in">Keep in</Label>

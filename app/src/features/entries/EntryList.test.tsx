@@ -78,6 +78,13 @@ describe("EntryList", () => {
     expect(bar).toHaveAttribute("aria-valuemax", "30");
   });
 
+  it("shows the account's icon image on its card", async () => {
+    show([entry({ id: "4", issuer: "Site", account: "sam", icon_image: "QUJD" })]);
+    const code = await screen.findByRole("button", { name: "Copy code for Site · sam" });
+    const card = code.closest("li");
+    expect(card?.querySelector('img[src="data:image/png;base64,QUJD"]')).not.toBeNull();
+  });
+
   it("asks to edit the chosen account", async () => {
     const { onEdit } = show([github, google]);
     await userEvent.click(await screen.findByRole("button", { name: "Edit Google · bob" }));

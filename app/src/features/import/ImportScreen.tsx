@@ -4,7 +4,7 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/notice";
-import { fileToBase64 } from "@/features/entries/file-to-base64";
+import { fileToBase64 } from "@/lib/file-to-base64";
 import { CredentialName } from "@/features/credentials/CredentialName";
 import { EXPORT_PASSWORD_NAME, ZIP_PASSWORD_NAME } from "@/features/credentials/credential-names";
 import { useApi } from "@/ipc/api-context";

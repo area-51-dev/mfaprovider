@@ -49,7 +49,7 @@ export function FolderCard({
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
-        <FolderBadge color={folder.color} icon={folder.icon} />
+        <FolderBadge color={folder.color} icon={folder.icon} image={folder.icon_image} />
         <span className="min-w-0 flex-1">
           <span className={`block ${CARD_TITLE_CLASS}`}>{folder.name}</span>
         </span>

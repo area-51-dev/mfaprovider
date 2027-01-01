@@ -90,6 +90,8 @@ pub struct NewFolderRequest {
     pub name: String,
     pub color: String,
     pub icon: String,
+    /// The uploaded icon image as base64 text; it goes through the icon pipeline.
+    pub icon_image_base64: Option<String>,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -132,10 +134,15 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
     }
 
     pub fn add_folder(&mut self, request: NewFolderRequest) -> Result<String, IpcError> {
+        let icon_image = match request.icon_image_base64 {
+            None => None,
+            Some(text) => Some(prepare_icon(&text)?),
+        };
         let new = NewFolder {
             name: request.name,
             color: request.color,
             icon: request.icon,
+            icon_image,
             parent: None,
         };
         Ok(self.session.add_folder(new)?.to_string())
@@ -302,6 +309,7 @@ mod tests {
             name: "Work".into(),
             color: "blue".into(),
             icon: "briefcase".into(),
+            icon_image_base64: None,
         }
     }
 
@@ -316,6 +324,42 @@ mod tests {
         assert_eq!(folders[0].id, id);
         assert_eq!(folders[0].name, "Work");
         assert_eq!(folders[0].account_count, 0);
+    }
+
+    #[test]
+    fn a_new_folder_can_carry_an_uploaded_icon_image() {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        let mut png = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut png, 8, 8);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(&vec![0_u8; 8 * 8 * 4])
+                .unwrap();
+        }
+        let (mut service, _, _) = unlocked();
+        let id = service
+            .add_folder(NewFolderRequest {
+                icon_image_base64: Some(STANDARD.encode(png)),
+                ..work()
+            })
+            .unwrap();
+        let folders = service.list_folders().unwrap();
+        assert_eq!(folders.len(), 1);
+        assert_eq!(folders[0].id, id);
+        assert!(folders[0].icon_image.is_some());
+
+        let refused = service
+            .add_folder(NewFolderRequest {
+                icon_image_base64: Some("not an image".into()),
+                ..work()
+            })
+            .unwrap_err();
+        assert_eq!(refused.code, IpcErrorCode::InvalidInput);
+        assert_eq!(service.list_folders().unwrap().len(), 1);
     }
 
     #[test]

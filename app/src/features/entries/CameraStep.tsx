@@ -5,7 +5,7 @@ import { useApi } from "@/ipc/api-context";
 import type { DraftView } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
 
-import { fileToBase64 } from "./file-to-base64";
+import { fileToBase64 } from "@/lib/file-to-base64";
 import { Notice } from "@/components/notice";
 
 export const SCAN_INTERVAL_MS = 400;

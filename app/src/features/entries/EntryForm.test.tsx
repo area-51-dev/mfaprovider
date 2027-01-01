@@ -92,16 +92,32 @@ describe("adding an account", () => {
       params: { algorithm: "SHA1", digits: "6", period: "30" },
       icon: null,
       website: null,
+      icon_image_base64: null,
       tags: ["work", "mail"],
       notes: "",
     });
     expect(onDone).toHaveBeenCalled();
   });
 
+  it("adds an account with a website and an uploaded icon", async () => {
+    const { api } = open({});
+    await userEvent.type(await screen.findByLabelText("Issuer"), "GitHub");
+    await userEvent.type(screen.getByLabelText("Secret key"), "JBSWY3DPEHPK3PXP");
+    await userEvent.type(screen.getByLabelText("Website"), "https://github.com");
+    await userEvent.upload(
+      screen.getByLabelText("Upload…"),
+      new File([new Uint8Array([1, 2, 3])], "icon.png", { type: "image/png" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(api.addEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ website: "https://github.com", icon_image_base64: "AQID" }),
+    );
+  });
+
   it("keeps every account field away from autofill", async () => {
     open({});
     await screen.findByLabelText("Issuer");
-    for (const label of ["Issuer", "Account", "Secret key", /Tags/, "Notes", "Period"]) {
+    for (const label of ["Issuer", "Account", "Website", "Secret key", /Tags/, "Notes", "Period"]) {
       expect(screen.getByLabelText(label)).toHaveAttribute("autocomplete", "off");
     }
   });
@@ -214,6 +230,45 @@ describe("editing an account", () => {
     await userEvent.type(await screen.findByLabelText(/New secret key/), "JBSWY3DP");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(api.editEntry).toHaveBeenCalledWith("abc", expect.objectContaining({ secret_base32: "JBSWY3DP" }));
+  });
+
+  it("sends a typed website", async () => {
+    const { api } = open({ entry });
+    await userEvent.type(await screen.findByLabelText("Website"), "https://new.example");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.editEntry).toHaveBeenCalledWith("abc", expect.objectContaining({ website: "https://new.example" }));
+  });
+
+  it("removes the website when the field is emptied", async () => {
+    const { api } = open({ entry: { ...entry, website: "https://old.example" } });
+    const website = await screen.findByLabelText("Website");
+    expect(website).toHaveValue("https://old.example");
+    await userEvent.clear(website);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.editEntry).toHaveBeenCalledWith("abc", expect.objectContaining({ website: "" }));
+  });
+
+  it("carries an uploaded icon image into the edit", async () => {
+    const { api } = open({ entry });
+    await userEvent.upload(
+      await screen.findByLabelText("Upload…"),
+      new File([new Uint8Array([1, 2, 3])], "icon.png", { type: "image/png" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.editEntry).toHaveBeenCalledWith(
+      "abc",
+      expect.objectContaining({ icon_image_base64: "AQID", clear_icon_image: false }),
+    );
+  });
+
+  it("removes the stored icon image with the Remove button", async () => {
+    const { api } = open({ entry: { ...entry, icon_image: "AAA" } });
+    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.editEntry).toHaveBeenCalledWith(
+      "abc",
+      expect.objectContaining({ icon_image_base64: null, clear_icon_image: true }),
+    );
   });
 
   it("offers only metadata for an unsupported type and never sends parameters", async () => {

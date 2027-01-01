@@ -49,6 +49,7 @@ fn folder(name: &str) -> NewFolder {
         name: name.into(),
         color: "blue".into(),
         icon: "briefcase".into(),
+        icon_image: None,
         parent: None,
     }
 }

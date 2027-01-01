@@ -1264,6 +1264,7 @@ mod tests {
                 name: "Work".into(),
                 color: "blue".into(),
                 icon: "briefcase".into(),
+                icon_image: None,
                 parent: None,
             })
             .unwrap();
@@ -1298,6 +1299,7 @@ mod tests {
                         name: "Work".into(),
                         color: "blue".into(),
                         icon: "briefcase".into(),
+                        icon_image: None,
                         parent: None,
                     },
                 )],
@@ -1361,6 +1363,7 @@ mod tests {
                     name: "Work".into(),
                     color: "blue".into(),
                     icon: "briefcase".into(),
+                    icon_image: None,
                     parent: None,
                 },
             )],

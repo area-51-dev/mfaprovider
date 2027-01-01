@@ -83,11 +83,31 @@ export const SWATCH: Record<string, string> = {
   pink: "bg-pink-500",
 };
 
-/** A name this version does not know (from a newer app) falls back to the default look. */
-export function FolderBadge({ color, icon }: { color: string; icon: string }) {
+/** A name this version does not know (from a newer app) falls back to the default look.
+ * A stored icon image stands in for the named icon. */
+export function FolderBadge({
+  color,
+  icon,
+  image = null,
+}: {
+  color: string;
+  icon: string;
+  image?: string | null;
+}) {
+  const look = BADGE[color] ?? BADGE[DEFAULT_COLOR];
+  if (image !== null) {
+    return (
+      <span
+        aria-hidden
+        className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg ${look}`}
+      >
+        <img src={`data:image/png;base64,${image}`} alt="" className="size-full object-contain" />
+      </span>
+    );
+  }
   const Icon = FOLDER_ICONS[icon] ?? FOLDER_ICONS[DEFAULT_ICON];
   return (
-    <ItemBadge className={BADGE[color] ?? BADGE[DEFAULT_COLOR]}>
+    <ItemBadge className={look}>
       <Icon className="size-5" />
     </ItemBadge>
   );

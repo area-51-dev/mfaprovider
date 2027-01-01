@@ -13,6 +13,8 @@ pub struct NewFolder {
     pub name: String,
     pub color: String,
     pub icon: String,
+    /// The uploaded icon image; cleaned and capped like an edit's.
+    pub icon_image: Option<Vec<u8>>,
     pub parent: Option<EntryId>,
 }
 
@@ -106,6 +108,7 @@ impl VaultData {
         }
         let name = clean_name(&new.name)?;
         check_look(&new.color, &new.icon)?;
+        let icon_image = clean_icon_image(new.icon_image)?;
         if let Some(parent) = new.parent {
             self.require_folder(parent)?;
         }
@@ -114,7 +117,7 @@ impl VaultData {
             name,
             color: new.color,
             icon: new.icon,
-            icon_image: None,
+            icon_image,
             parent: new.parent,
             created_at: now_ms,
             updated_at: now_ms,
@@ -244,6 +247,7 @@ mod tests {
             name: name.into(),
             color: "blue".into(),
             icon: "briefcase".into(),
+            icon_image: None,
             parent,
         }
     }
@@ -289,6 +293,24 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_can_be_added_with_an_icon_image() {
+        use super::super::model::MAX_ICON_BYTES;
+        let mut data = VaultData::empty(0);
+        let mut new = new_folder("Work", None);
+        new.icon_image = Some(vec![9, 8, 7]);
+        data.add_folder(id(100), new, 10).unwrap();
+        assert_eq!(data.folders[0].icon_image, Some(vec![9, 8, 7]));
+
+        let mut too_big = new_folder("Home", None);
+        too_big.icon_image = Some(vec![0; MAX_ICON_BYTES + 1]);
+        assert_eq!(
+            data.add_folder(id(101), too_big, 11),
+            Err(EntryError::IconTooLarge)
+        );
+        assert_eq!(data.folders.len(), 1);
+    }
+
+    #[test]
     fn bad_names_and_looks_are_refused_and_change_nothing() {
         let mut data = VaultData::empty(0);
         let too_long = "x".repeat(MAX_FOLDER_NAME_CHARS + 1);
@@ -309,6 +331,7 @@ mod tests {
                 name: "A".into(),
                 color: color.into(),
                 icon: icon.into(),
+                icon_image: None,
                 parent: None,
             };
             assert_eq!(

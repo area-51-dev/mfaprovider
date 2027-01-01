@@ -83,6 +83,13 @@ describe("the list with folders", () => {
     expect(screen.queryByText("GitHub · alice")).not.toBeInTheDocument();
   });
 
+  it("shows a folder's icon image in place of its named icon", async () => {
+    open({ listFolders: vi.fn().mockResolvedValue([{ ...work, icon_image: "QUJD" }]) });
+    await screen.findByText("Work");
+    const card = screen.getByRole("button", { name: "Open folder Work" }).closest("li");
+    expect(card?.querySelector('img[src="data:image/png;base64,QUJD"]')).not.toBeNull();
+  });
+
   it("shows an account whose folder is missing as if it had none", async () => {
     open();
     expect(await screen.findByText("Lost · alice")).toBeInTheDocument();
