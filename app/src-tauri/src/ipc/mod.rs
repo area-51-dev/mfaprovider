@@ -6,6 +6,7 @@ pub mod commands;
 pub mod device_settings;
 pub mod dto;
 pub mod error;
+pub mod favicon;
 pub mod folder_service;
 pub mod history_service;
 #[cfg(test)]

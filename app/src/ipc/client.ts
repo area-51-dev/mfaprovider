@@ -160,6 +160,10 @@ export const ipc = {
   editEntry: (id: string, request: EntryChangesRequest) =>
     call<void>("edit_entry", { id, request }),
   deleteEntry: (id: string) => call<void>("delete_entry", { id }),
+  /** Fetches the website's own favicon and stores it as the account's icon (ADR-0057). */
+  fetchFavicon: (id: string) => call<void>("fetch_favicon", { id }),
+  /** Whether this build can fetch website icons: desktop only (ADR-0057). */
+  faviconFetchAvailable: () => call<boolean>("favicon_fetch_available"),
   appVersion: () => call<string>("app_version"),
   openProjectPage: () => call<void>("open_project_page"),
   listFolders: () => call<FolderView[]>("list_folders"),

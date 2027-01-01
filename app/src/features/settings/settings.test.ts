@@ -23,6 +23,7 @@ describe("parseSettings", () => {
       hideCodes: false,
       twoColumns: false,
       showUpdateNotices: true,
+      fetchFavicons: false,
     });
     expect(parseSettings({ twoColumns: true }).twoColumns).toBe(true);
     expect(parseSettings({ twoColumns: "yes" }).twoColumns).toBe(false);
@@ -30,6 +31,8 @@ describe("parseSettings", () => {
     expect(parseSettings({ hideCodes: "no" }).hideCodes).toBe(true);
     expect(parseSettings({ showUpdateNotices: false }).showUpdateNotices).toBe(false);
     expect(parseSettings({ showUpdateNotices: "no" }).showUpdateNotices).toBe(true);
+    expect(parseSettings({ fetchFavicons: true }).fetchFavicons).toBe(true);
+    expect(parseSettings({ fetchFavicons: "yes" }).fetchFavicons).toBe(false);
     expect(parseSettings({ idleLockMinutes: null, clipboardClearSeconds: 10 }).idleLockMinutes).toBeNull();
   });
 
@@ -54,6 +57,7 @@ describe("storage", () => {
       hideCodes: false,
       twoColumns: true,
       showUpdateNotices: false,
+      fetchFavicons: true,
     };
     saveSettings(chosen);
     expect(loadSettings()).toEqual(chosen);

@@ -24,6 +24,8 @@
     "allow-add-entry",
     "allow-edit-entry",
     "allow-delete-entry",
+    "allow-fetch-favicon",
+    "allow-favicon-fetch-available",
     "allow-app-version",
     "allow-open-project-page",
     "allow-list-folders",

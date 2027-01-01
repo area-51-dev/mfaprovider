@@ -41,11 +41,13 @@ export function SettingsScreen({
   const [problem, setProblem] = useState<string | null>(null);
 
   const [biometrics, setBiometrics] = useState<BiometricStatus | null>(null);
+  const [fetchAvailable, setFetchAvailable] = useState(false);
   const [askingPassword, setAskingPassword] = useState(false);
   const [password, setPassword] = useState("");
 
   useEffect(() => {
     api.biometricStatus().then(setBiometrics, () => setBiometrics(null));
+    api.faviconFetchAvailable().then(setFetchAvailable, () => setFetchAvailable(false));
   }, [api]);
 
   async function refreshBiometrics() {
@@ -173,6 +175,25 @@ export function SettingsScreen({
           The what&apos;s-new dialog and any later ones. The notes stay under About either way.
         </p>
       </div>
+      {fetchAvailable && (
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <input
+              id="fetch-favicons"
+              type="checkbox"
+              checked={settings.fetchFavicons}
+              onChange={(event) =>
+                void update({ ...settings, fetchFavicons: event.target.checked })
+              }
+            />
+            <Label htmlFor="fetch-favicons">Offer to fetch a website&apos;s own icon</Label>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Only when you ask from the account&apos;s editor, the app contacts that website
+            directly and nothing else. Phones never fetch icons; they receive them through sync.
+          </p>
+        </div>
+      )}
       {biometrics?.available && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">

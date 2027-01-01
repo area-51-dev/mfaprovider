@@ -23,6 +23,8 @@ const COMMANDS: &[&str] = &[
     "add_entry",
     "edit_entry",
     "delete_entry",
+    "fetch_favicon",
+    "favicon_fetch_available",
     "app_version",
     "open_project_page",
     "list_folders",

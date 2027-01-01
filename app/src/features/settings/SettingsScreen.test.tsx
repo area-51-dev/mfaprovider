@@ -106,6 +106,35 @@ describe("SettingsScreen biometrics", () => {
   });
 });
 
+describe("SettingsScreen icon fetch", () => {
+  const label = "Offer to fetch a website's own icon";
+
+  function openWithFetch(available: boolean) {
+    const api = fakeApi({ faviconFetchAvailable: vi.fn().mockResolvedValue(available) });
+    render(
+      <ApiContext.Provider value={api}>
+        <SettingsScreen theme="system" onThemeChange={vi.fn()} onClose={vi.fn()} />
+      </ApiContext.Provider>,
+    );
+    return api;
+  }
+
+  it("offers the switch only where the build can fetch", async () => {
+    const api = openWithFetch(false);
+    await waitFor(() => expect(api.faviconFetchAvailable).toHaveBeenCalled());
+    expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
+  });
+
+  it("says phones never fetch, and remembers turning the offer on", async () => {
+    openWithFetch(true);
+    const box = await screen.findByLabelText(label);
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/Phones never fetch icons/)).toBeInTheDocument();
+    await userEvent.click(box);
+    expect(loadSettings().fetchFavicons).toBe(true);
+  });
+});
+
 describe("SettingsScreen", () => {
   it("starts from the defaults", () => {
     open();

@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiContext, type VaultApi } from "@/ipc/api-context";
 import {
@@ -11,6 +11,7 @@ import {
   type OtpTypeView,
 } from "@/ipc/client";
 import { fakeApi } from "@/test/fake-api";
+import { DEFAULT_SETTINGS } from "@/features/settings/settings";
 
 import { EntryForm } from "./EntryForm";
 
@@ -303,6 +304,89 @@ describe("editing an account", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not be read or written/);
     expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
+describe("fetching the website's icon", () => {
+  const withWebsite: EntryView = { ...entry, website: "https://github.com" };
+  const fetched: EntryView = { ...withWebsite, icon_image: "AAAD" };
+  const fetchButton = { name: "Fetch the website's icon" } as const;
+
+  function allowFetch() {
+    window.localStorage.setItem(
+      "mfa-settings",
+      JSON.stringify({ ...DEFAULT_SETTINGS, fetchFavicons: true }),
+    );
+  }
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("offers the fetch and stores the result when everything lines up", async () => {
+    allowFetch();
+    const { api } = open({ entry: withWebsite }, { faviconFetchAvailable: vi.fn().mockResolvedValue(true) });
+    const button = await screen.findByRole("button", fetchButton);
+    expect(button).toBeEnabled();
+    await userEvent.click(button);
+    await waitFor(() => expect(api.fetchFavicon).toHaveBeenCalledWith("abc"));
+    expect(await screen.findByRole("status")).toHaveTextContent("The icon is stored.");
+  });
+
+  it("shows the fetched icon in the form straight away", async () => {
+    allowFetch();
+    open(
+      { entry: withWebsite },
+      {
+        faviconFetchAvailable: vi.fn().mockResolvedValue(true),
+        listEntries: vi.fn().mockResolvedValue([fetched]),
+      },
+    );
+    await userEvent.click(await screen.findByRole("button", fetchButton));
+    expect(await screen.findByLabelText("Replace…")).toBeInTheDocument();
+  });
+
+  it("shows the core's refusal and stays usable", async () => {
+    allowFetch();
+    open(
+      { entry: withWebsite },
+      {
+        faviconFetchAvailable: vi.fn().mockResolvedValue(true),
+        fetchFavicon: vi
+          .fn()
+          .mockRejectedValue(new IpcCallError({ code: "invalid_input", message: "the website could not be reached" })),
+      },
+    );
+    await userEvent.click(await screen.findByRole("button", fetchButton));
+    expect(await screen.findByRole("alert")).toHaveTextContent("the website could not be reached");
+    expect(screen.getByRole("button", fetchButton)).toBeEnabled();
+  });
+
+  it("stays away while the setting is off", async () => {
+    open({ entry: withWebsite }, { faviconFetchAvailable: vi.fn().mockResolvedValue(true) });
+    await screen.findByLabelText("Website");
+    expect(screen.queryByRole("button", fetchButton)).not.toBeInTheDocument();
+  });
+
+  it("stays away where this build cannot fetch", async () => {
+    allowFetch();
+    open({ entry: withWebsite });
+    await screen.findByLabelText("Website");
+    expect(screen.queryByRole("button", fetchButton)).not.toBeInTheDocument();
+  });
+
+  it("stays away while the account has no website", async () => {
+    allowFetch();
+    open({ entry }, { faviconFetchAvailable: vi.fn().mockResolvedValue(true) });
+    await screen.findByLabelText("Website");
+    expect(screen.queryByRole("button", fetchButton)).not.toBeInTheDocument();
+  });
+
+  it("stays away while the account already has an icon", async () => {
+    allowFetch();
+    open({ entry: fetched }, { faviconFetchAvailable: vi.fn().mockResolvedValue(true) });
+    await screen.findByLabelText("Replace…");
+    expect(screen.queryByRole("button", fetchButton)).not.toBeInTheDocument();
   });
 });
 

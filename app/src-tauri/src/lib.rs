@@ -143,6 +143,8 @@ pub fn run() {
             commands::add_entry,
             commands::edit_entry,
             commands::delete_entry,
+            commands::fetch_favicon,
+            commands::favicon_fetch_available,
             commands::app_version,
             commands::device_code,
             commands::open_project_page,

@@ -4,7 +4,7 @@ title: Privacy policy
 description: MFA Provider collects nothing. Your data stays on your devices.
 ---
 
-*Last updated: 2026-12-26*
+*Last updated: 2027-01-01*
 
 MFA Provider is an authenticator app. It is built so that the people who make it never receive your data.
 
@@ -23,7 +23,12 @@ MFA Provider is an authenticator app. It is built so that the people who make it
 
 - **Camera** (Android): only to scan a QR code when you add an account or join sync. Images are processed on the device and not kept or sent anywhere.
 - **Fingerprint / biometrics** (Android): only to unlock the vault. The app never receives your fingerprint, only a yes or no from Android.
-- The Android app **does not request the internet permission.**
+- The Android app **does not request the internet permission.** It therefore never fetches website icons either.
+- **Internet** (desktop): only for the optional website-icon fetch below. The desktop app has no other network code, and the fetch is off unless you turn it on.
+
+## Website icons (optional, desktop only)
+
+An account or folder can carry an icon. You can upload one yourself, or — on the desktop apps, and only after you turn the setting on — ask the app to fetch the icon from the account's own website. When you press the button, your device contacts that website directly, once, downloads the image it offers and stores it in your encrypted vault. Nothing about your accounts, your vault or the app is sent; the website sees the request like that of any visitor's browser. The phone apps never fetch icons: an icon saved on one device reaches your others through sync.
 
 ## Sync (optional)
 

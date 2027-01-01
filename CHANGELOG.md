@@ -5,6 +5,14 @@ All notable changes to this project are written here. The format follows
 version for a change that breaks what people rely on, a minor one for a new feature, a patch for a fix. The
 Android version code is derived from it (0.13.0 is 13000), so a version can never go down.
 
+## [0.16.0] - unreleased
+
+Icons for accounts and folders, and the app's first opt-in network path (TASK-0088, ADR-0057).
+
+- **Icons on accounts and folders:** upload a PNG or JPEG and it is stored, downscaled to at most 64×64, inside the encrypted vault; it shows on the item's card and travels with export and sync. Folders keep their named icons and can add an image on top.
+- **A website per account:** the account editor gains a website field, shown on the card.
+- **Favicon fetch (desktop, opt-in):** a new Settings switch — off by default — makes the account editor offer to fetch the website's own icon. Each press is one guarded request: the site's own public address only, image content only, size and time caps, at most three redirects, each re-checked. The phone apps never fetch; icons reach them through sync.
+
 ## [0.15.0] - unreleased
 
 Control over the update notices the 0.14.0 beta introduced (TASK-0086).

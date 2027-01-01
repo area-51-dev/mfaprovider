@@ -195,6 +195,21 @@ pub async fn delete_entry(state: State<'_, AppState>, id: String) -> Result<(), 
     state.service().delete_entry(&id)
 }
 
+/// Fetches the website's own favicon for one account and stores it as its icon (ADR-0057).
+/// One guarded request per press; desktop builds only.
+#[tauri::command]
+pub async fn fetch_favicon(state: State<'_, AppState>, id: String) -> Result<(), IpcError> {
+    let website = state.service().website_for_fetch(&id)?;
+    let image = super::favicon::fetch_icon(&website).await?;
+    state.service().store_icon_image(&id, image)
+}
+
+/// Whether this build can fetch website icons: desktop only (ADR-0057).
+#[tauri::command]
+pub async fn favicon_fetch_available() -> bool {
+    cfg!(desktop)
+}
+
 /// The project's page. The page never supplies a link: only this one can be opened.
 const PROJECT_URL: &str = "https://github.com/arashdalir/mfaprovider";
 

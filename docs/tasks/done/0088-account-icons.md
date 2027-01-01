@@ -1,23 +1,23 @@
 # TASK-0088: Icons on the accounts and folders themselves
 
-- Status: open
+- Status: done
 - Created: 2026-12-30
 - Updated: 2027-01-01
-- Version: —
-- Related ADRs: ADR-0057 (proposed)
+- Version: 0.16.0
+- Related ADRs: ADR-0057 (accepted)
 
 ## Goal
 The user asked for icons on the items themselves ("like for example github, WRK, etc.") and chose: uploads, for accounts **and** folders, plus fetching the site's own favicon when the entry's URL is known ("maybe if we know the URLs of the sites, we can fetch their favicons?"). So: an uploaded image per account and per folder, an optional website URL on accounts, and an opt-in desktop-only fetch of that site's favicon, stored in the vault and carried to phones by sync. No bundled set (the user's answer left it out; ADR-0057 records why it is not built).
 
 ## Acceptance criteria
-- [ ] An account or folder carries an optional icon: an uploaded PNG or JPEG, box-downscaled to at most 64×64, re-encoded as PNG, stored as an optional encrypted vault field; at most one icon per item; the vault size caps still apply.
-- [ ] An account carries an optional website URL, set and cleared in its editor.
-- [ ] An opt-in setting (off by default, desktop only) fetches the favicon of an account's website when it has one and no icon: http/https only, public addresses only after DNS (loopback, link-local and private ranges refused), image content only, a size cap and a timeout. The result is stored like an upload.
-- [ ] Phones never fetch (no `INTERNET` in release builds); an icon fetched on a desktop reaches them through sync. The UI says so where the setting lives.
-- [ ] Icons show on the account card, in search results and in the tree view (TASK-0089); folders show theirs beside the named icon set they already have.
-- [ ] Export and sync carry icon and website like any other entry field (optional fields, no vault version bump, as `placements` was added).
-- [ ] Tests for the downscale/encode limits against hostile images, the vault round trip, the fetch guards, and the screens; typecheck, lint and the suites pass.
-- [ ] When ADR-0057 is accepted and this is built, the threat model's network section and the site's privacy page are updated in the same change.
+- [x] An account or folder carries an optional icon: an uploaded PNG or JPEG, box-downscaled to at most 64×64, re-encoded as PNG, stored as an optional encrypted vault field; at most one icon per item; the vault size caps still apply.
+- [x] An account carries an optional website URL, set and cleared in its editor.
+- [x] An opt-in setting (off by default, desktop only) fetches the favicon of an account's website when it has one and no icon: http/https only, public addresses only after DNS (loopback, link-local and private ranges refused), image content only, a size cap and a timeout. The result is stored like an upload.
+- [x] Phones never fetch (no `INTERNET` in release builds); an icon fetched on a desktop reaches them through sync. The UI says so where the setting lives.
+- [x] Icons show on the account card, in search results and in the tree view (TASK-0089); folders show theirs beside the named icon set they already have. (The tree view itself is TASK-0089, which shows the icons there as ADR-0057's follow-up says.)
+- [x] Export and sync carry icon and website like any other entry field (optional fields, no vault version bump, as `placements` was added).
+- [x] Tests for the downscale/encode limits against hostile images, the vault round trip, the fetch guards, and the screens; typecheck, lint and the suites pass.
+- [x] When ADR-0057 is accepted and this is built, the threat model's network section and the site's privacy page are updated in the same change.
 
 ## Decisions & notes (append-only, dated)
 - 2026-12-30: Created from the user's request. Findings: `mfa-formats` already decodes PNG (`png`) and JPEG (`zune-jpeg`) and can encode, so an upload pipeline exists in pieces; the CSP allows `img-src 'self' data:`, so uploaded images render as data URIs offline; the vault has precedent for optional fields added without a version bump (`placements`).
@@ -36,5 +36,9 @@ The user asked for icons on the items themselves ("like for example github, WRK,
 
 - 2027-01-01: Phase B done. B1: `NewEntryRequest` and `NewFolderRequest` carry `icon_image_base64` through the pipeline, `NewFolder` gained `icon_image` (cleaned in `add_folder` like edits), and an export file's folder carries its icon into the merge/replace plan. B2: the entry editor has the website field and the upload control (hidden while a scanned draft is open, since `DraftEditsRequest` carries neither); the form model carries `website`, `iconImage` and `clearIconImage`, an emptied website field removes the stored one and the icon goes with its flag. B3: the folder editor uploads for making and for changing, and its badge previews the image. B4: `ItemIcon` shows a stored PNG on account cards and search rows, `FolderBadge` takes the image in place of the named icon (folder cards, the open-folder header, the editor preview). The shared `IconUpload` control reads a file up to 8 MiB as base64 (`file-to-base64` moved to `src/lib`); the preview is a `data:` URI, which the CSP already allows. Twelve new UI tests and the Rust ones pass; typecheck, lint, the app suite (536 tests) and `scripts/check.sh` are green.
 
+- 2027-01-01: ADR-0057 accepted by the user. Phase C plan settled before coding. The fetch is a desktop-only direct dependency (`reqwest` with rustls, `url`, `tokio` rt for the blocking DNS off the async thread; phones keep carrying no `INTERNET` and cannot even compile the fetch). One press, one guarded request: the website is parsed (http/https only, no userinfo), resolved with the standard resolver, every returned address checked (loopback, link-local, private, multicast, unspecified, documentation, IPv4-mapped and NAT64 ranges refused; only public ones are pinned into the client so a later re-resolution cannot change the target), redirects are followed by hand up to three hops with the same checks per hop, the response must be `image/*` and at most 1 MiB read with a running cap, then the bytes go through the same `prepare_icon` pipeline and are stored with a new `store_icon_image` service call. Failures are fixed-sentence `invalid_input` messages. The setting (`fetchFavicons`, off by default) lives in the existing settings; its row and the editor's "Fetch favicon" button appear only where fetching exists (`favicon_fetch_available`), and the button only when the entry has a website and no icon yet. The threat model's network note and the privacy page are updated in this same change, as ADR-0057's consequences require.
+
+- 2027-01-01: Phase C done. `ipc/favicon.rs`, compiled only on desktop (`cfg(desktop)`; mobile builds get a refusing stub): one press is one guarded request — parse (http/https, a host, no userinfo), DNS through `spawn_blocking`, keep only public addresses (the manual ranges cover what stable Rust lacks: 0/8, 100.64/10, 192.0.0/24+, 198.18/15, 240/4, NAT64, IPv4-mapped), pin them with `resolve_to_addrs`, no system-proxy feature so the pin holds, `Policy::none()` with a manual redirect loop (≤3, each hop re-checked), `image/*` only, body read against a running 1 MiB cap, then `prepare_icon` and a new `store_icon_image` service call; `website_for_fetch` offers a website only while the account has none. `reqwest` (rustls), `url` and `tokio` rt are desktop-target dependencies; `CDLA-Permissive-2.0` (webpki-root-certs, via rustls-platform-verifier) joined `deny.toml` with its reason and the notices were regenerated. The commands `fetch_favicon` and `favicon_fetch_available` are registered in all four places. UI: the `fetchFavicons` setting (off by default) with a desktop-only row saying phones never fetch and receive icons through sync; the editor's "Fetch the website's icon" button appears only where fetching exists, the setting is on, the stored entry has a website and no icon, and the fetched image then shows in the form. The threat model (A8 note, residual risks, changes) and `site/privacy.md` were updated in this same change, as ADR-0057's consequences require. Version raised to 0.16.0 with its CHANGELOG entry; the task moves to `done/`.
+
 ## Next step
-Phase C: the opt-in desktop-only favicon fetch (setting off by default, http/https only, public addresses only after DNS, size cap and timeout, stored like an upload), with the threat model and privacy updates when ADR-0057 is accepted; then the version bump and the move to `done/`.
+Done. TASK-0089 (tree view) picks up the icons there.

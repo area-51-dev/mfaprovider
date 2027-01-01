@@ -1,6 +1,6 @@
 # ADR-0057: Account and folder icons: uploads, and an opt-in desktop fetch of the site's own favicon
 
-- Status: proposed
+- Status: accepted (2027-01-01, by the user)
 - Date: 2026-12-30
 - Related tasks: TASK-0088
 

@@ -8,6 +8,8 @@ export interface Settings {
   twoColumns: boolean;
   /** Update notices (the what's-new dialog and later ones) appear after an update. */
   showUpdateNotices: boolean;
+  /** Website icons are fetched only on request and only when this is on (desktop builds; ADR-0057). */
+  fetchFavicons: boolean;
 }
 
 export const IDLE_LOCK_OPTIONS: (number | null)[] = [1, 5, 15, 30, null];
@@ -19,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hideCodes: true,
   twoColumns: false,
   showUpdateNotices: true,
+  fetchFavicons: false,
 };
 
 const STORAGE_KEY = "mfa-settings";
@@ -39,6 +42,10 @@ export function parseSettings(raw: unknown): Settings {
       typeof candidate.showUpdateNotices === "boolean"
         ? candidate.showUpdateNotices
         : DEFAULT_SETTINGS.showUpdateNotices,
+    fetchFavicons:
+      typeof candidate.fetchFavicons === "boolean"
+        ? candidate.fetchFavicons
+        : DEFAULT_SETTINGS.fetchFavicons,
   };
 }
 

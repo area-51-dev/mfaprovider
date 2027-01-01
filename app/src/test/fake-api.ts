@@ -46,6 +46,8 @@ export function fakeApi(overrides: Partial<VaultApi> = {}): VaultApi {
     addEntry: vi.fn().mockResolvedValue("new-id"),
     editEntry: resolved(),
     deleteEntry: resolved(),
+    fetchFavicon: resolved(),
+    faviconFetchAvailable: vi.fn().mockResolvedValue(false),
     appVersion: vi.fn().mockResolvedValue("1.2.3"),
     openProjectPage: resolved(),
     listFolders: vi.fn().mockResolvedValue([]),

@@ -15,6 +15,8 @@ import type {
   ParamSpecView,
 } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
+import { STORED_ICON_MIME } from "@/lib/icon";
+import { loadSettings } from "@/features/settings/settings";
 
 import { RevealSecret } from "./RevealSecret";
 import {
@@ -94,6 +96,23 @@ function FormBody({
   const [confirmingDelete, setConfirmingDelete] = useState(startWith === "delete");
   const [duplicate, setDuplicate] = useState<DuplicateView | null>(null);
   const [folderId, setFolderId] = useState<string | null>(entry?.folder_id ?? null);
+  const [fetchAvailable, setFetchAvailable] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const [fetched, setFetched] = useState(false);
+
+  useEffect(() => {
+    if (!entry) {
+      return;
+    }
+    let cancelled = false;
+    api
+      .faviconFetchAvailable()
+      .then((available) => !cancelled && setFetchAvailable(available))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [api, entry]);
 
   useEffect(() => {
     if (!draft) {
@@ -147,6 +166,27 @@ function FormBody({
     await perform(() =>
       draft ? api.addDraft(draft.draft_id, toDraftEdits(values)) : api.addEntry(toNewEntryRequest(values)),
     );
+  }
+
+  /** One guarded fetch of the stored website's own favicon (ADR-0057); the core stores the result. */
+  async function fetchFavicon() {
+    if (!entry) {
+      return;
+    }
+    setFetching(true);
+    setProblem(null);
+    try {
+      await api.fetchFavicon(entry.id);
+      const stored = (await api.listEntries()).find((candidate) => candidate.id === entry.id);
+      if (stored !== undefined && stored.icon_image !== null) {
+        change({ iconImage: { base64: stored.icon_image, mime: STORED_ICON_MIME } });
+      }
+      setFetched(true);
+    } catch (error) {
+      setProblem(describeError(error));
+    } finally {
+      setFetching(false);
+    }
   }
 
   function submit(event: FormEvent) {
@@ -221,6 +261,32 @@ function FormBody({
               onPick={(iconImage) => change({ iconImage, clearIconImage: false })}
               onClear={() => change({ iconImage: null, clearIconImage: true })}
             />
+            {entry &&
+              fetchAvailable &&
+              loadSettings().fetchFavicons &&
+              entry.website !== null &&
+              entry.icon_image === null && (
+                <div className="flex flex-col gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="self-start"
+                    disabled={busy || fetching}
+                    onClick={() => void fetchFavicon()}
+                  >
+                    {fetching ? "Fetching…" : "Fetch the website's icon"}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    The app contacts {entry.website} directly, once, and stores the icon it sends.
+                  </p>
+                </div>
+              )}
+            {fetched && (
+              <Notice tone="success">
+                The icon is stored. It shows on the account&apos;s card and reaches your phones
+                through sync.
+              </Notice>
+            )}
           </>
         )}
 

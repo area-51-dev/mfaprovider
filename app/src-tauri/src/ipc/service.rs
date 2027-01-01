@@ -816,6 +816,40 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         Ok(self.session.edit_entry(id, changes, &self.registry)?)
     }
 
+    /// The website of an account the fetch may ask for (ADR-0057): one that has a website
+    /// and no icon yet.
+    pub fn website_for_fetch(&mut self, id: &str) -> Result<String, IpcError> {
+        self.require_unlocked()?;
+        let entry_id = parse_entry_id(id)?;
+        let (website, has_icon) = {
+            let data = self.session.data()?;
+            let entry = data
+                .entries
+                .iter()
+                .find(|entry| entry.id == entry_id)
+                .ok_or(IpcError::new(IpcErrorCode::NotFound))?;
+            (entry.website.clone(), entry.icon_image.is_some())
+        };
+        let website = website
+            .filter(|website| !website.trim().is_empty())
+            .ok_or_else(|| IpcError::invalid_input("the account has no website"))?;
+        if has_icon {
+            return Err(IpcError::invalid_input("the account already has an icon"));
+        }
+        Ok(website)
+    }
+
+    /// Stores an icon image the fetch pipeline prepared (ADR-0057).
+    pub fn store_icon_image(&mut self, id: &str, image: Vec<u8>) -> Result<(), IpcError> {
+        let changes = EntryChanges {
+            icon_image: Some(Some(image)),
+            ..EntryChanges::default()
+        };
+        Ok(self
+            .session
+            .edit_entry(parse_entry_id(id)?, changes, &self.registry)?)
+    }
+
     pub fn delete_entry(&mut self, id: &str) -> Result<(), IpcError> {
         Ok(self.session.delete_entry(parse_entry_id(id)?)?)
     }
@@ -1350,6 +1384,41 @@ mod tests {
             other => panic!("unexpected {other:?}"),
         };
         assert_ne!(text(&before), text(&after));
+    }
+
+    #[test]
+    fn the_fetch_offers_a_website_only_while_the_account_has_no_icon() {
+        let (mut service, _, _) = unlocked();
+        let bare = service.add_entry(totp_request("a")).unwrap();
+        let with_site = {
+            let mut request = totp_request("b");
+            request.website = Some("https://example.com".into());
+            service.add_entry(request).unwrap()
+        };
+        assert_eq!(
+            service.website_for_fetch(&bare).unwrap_err().code,
+            IpcErrorCode::InvalidInput
+        );
+        assert_eq!(
+            service.website_for_fetch(&with_site).unwrap(),
+            "https://example.com"
+        );
+        assert_eq!(
+            service
+                .website_for_fetch("00000000-0000-0000-0000-000000000000")
+                .unwrap_err()
+                .code,
+            IpcErrorCode::NotFound
+        );
+
+        service.store_icon_image(&with_site, vec![9, 8, 7]).unwrap();
+        assert_eq!(
+            service.website_for_fetch(&with_site).unwrap_err().code,
+            IpcErrorCode::InvalidInput
+        );
+        let views = service.list_entries().unwrap();
+        let stored = views.iter().find(|view| view.id == with_site).unwrap();
+        assert!(stored.icon_image.is_some());
     }
 
     #[test]
