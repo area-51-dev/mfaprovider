@@ -78,7 +78,15 @@ export function FolderForm({
     void perform(async () => {
       const id = folder?.id ?? "";
       const saved = folder
-        ? await api.editFolder(id, { name, color, icon }).then(() => id)
+        ? await api
+            .editFolder(id, {
+              name,
+              color,
+              icon,
+              icon_image_base64: null,
+              clear_icon_image: false,
+            })
+            .then(() => id)
         : await api.addFolder({ name, color, icon });
       if (place !== was) {
         await api.placeFolder(saved, place === THIS_DEVICE_ONLY ? null : place);

@@ -14,6 +14,7 @@ const folder = (id: string, name: string): FolderView => ({
   name,
   color: "blue",
   icon: "briefcase",
+  icon_image: null,
   account_count: 1,
   sync_target: null,
 });
@@ -24,6 +25,8 @@ const entry = (id: string, issuer: string, notes: string): EntryView => ({
   issuer,
   account: "me",
   icon: null,
+  website: null,
+  icon_image: null,
   tags: [],
   notes,
   folder_id: null,

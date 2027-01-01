@@ -631,6 +631,7 @@ mod tests {
             name: "f".into(),
             color: "blue".into(),
             icon: "briefcase".into(),
+            icon_image: None,
             parent: Some(id(parent)),
             created_at: 0,
             updated_at: 0,

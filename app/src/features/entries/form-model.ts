@@ -120,6 +120,7 @@ export function toNewEntryRequest(values: FormValues): NewEntryRequest {
     secret_base32: values.secret,
     params: values.params,
     icon: null,
+    website: null,
     tags: parseTags(values.tags),
     notes: values.notes,
   };
@@ -149,6 +150,10 @@ export function toChangesRequest(
     params: paramsEditable && !sameParams(values.params, baseline.params) ? values.params : null,
     icon: null,
     clear_icon: false,
+    website: null,
+    clear_website: false,
+    icon_image_base64: null,
+    clear_icon_image: false,
     tags: sameList(tags, parseTags(baseline.tags)) ? null : tags,
     notes: values.notes !== baseline.notes ? values.notes : null,
   };

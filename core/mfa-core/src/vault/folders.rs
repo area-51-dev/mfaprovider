@@ -1,7 +1,7 @@
 //! Making, changing, filling and deleting folders (ADR-0030). Like the account operations,
 //! each validates before it changes anything, so an error leaves the data untouched.
 
-use super::entries::EntryError;
+use super::entries::{clean_icon_image, EntryError};
 use super::model::{EntryId, Extra, Folder, Tombstone, VaultData};
 
 pub const MAX_FOLDER_NAME_CHARS: usize = 64;
@@ -22,6 +22,8 @@ pub struct FolderChanges {
     pub name: Option<String>,
     pub color: Option<String>,
     pub icon: Option<String>,
+    /// `Some(None)` removes the icon image.
+    pub icon_image: Option<Option<Vec<u8>>>,
     /// `Some(None)` takes the folder out of its parent.
     pub parent: Option<Option<EntryId>>,
 }
@@ -112,6 +114,7 @@ impl VaultData {
             name,
             color: new.color,
             icon: new.icon,
+            icon_image: None,
             parent: new.parent,
             created_at: now_ms,
             updated_at: now_ms,
@@ -131,6 +134,7 @@ impl VaultData {
     ) -> Result<(), EntryError> {
         let position = self.folder_position(id)?;
         let name = changes.name.as_deref().map(clean_name).transpose()?;
+        let icon_image = changes.icon_image.map(clean_icon_image).transpose()?;
         let folder = &self.folders[position];
         check_look(
             changes.color.as_deref().unwrap_or(&folder.color),
@@ -151,6 +155,9 @@ impl VaultData {
         }
         if let Some(icon) = changes.icon {
             folder.icon = icon;
+        }
+        if let Some(icon_image) = icon_image {
+            folder.icon_image = icon_image;
         }
         if let Some(parent) = changes.parent {
             folder.parent = parent;
@@ -344,6 +351,42 @@ mod tests {
             ("Job", "blue")
         );
         assert_eq!(folder.updated_at, 50);
+    }
+
+    #[test]
+    fn a_folder_can_carry_an_icon_image_and_give_it_back() {
+        use super::super::model::MAX_ICON_BYTES;
+        let mut data = vault_with_folder();
+        data.edit_folder(
+            id(100),
+            FolderChanges {
+                icon_image: Some(Some(vec![9, 8, 7])),
+                ..FolderChanges::default()
+            },
+            50,
+        )
+        .unwrap();
+        assert_eq!(data.folders[0].icon_image, Some(vec![9, 8, 7]));
+        data.edit_folder(
+            id(100),
+            FolderChanges {
+                icon_image: Some(None),
+                ..FolderChanges::default()
+            },
+            51,
+        )
+        .unwrap();
+        assert_eq!(data.folders[0].icon_image, None);
+        data.edit_folder(
+            id(100),
+            FolderChanges {
+                icon_image: Some(Some(vec![0; MAX_ICON_BYTES + 1])),
+                ..FolderChanges::default()
+            },
+            52,
+        )
+        .unwrap_err();
+        assert_eq!(data.folders[0].icon_image, None);
     }
 
     #[test]

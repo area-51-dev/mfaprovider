@@ -13,6 +13,8 @@ function entry(issuer: string, account: string, tags: string[] = []): EntryView 
     issuer,
     account,
     icon: null,
+    website: null,
+    icon_image: null,
     tags,
     notes: "",
     folder_id: null,

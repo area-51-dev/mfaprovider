@@ -5,7 +5,9 @@
 
 use thiserror::Error;
 
-use super::model::{Entry, EntryId, Extra, Tombstone, VaultData};
+use super::model::{
+    Entry, EntryId, Extra, Tombstone, VaultData, MAX_ICON_BYTES, MAX_WEBSITE_CHARS,
+};
 use crate::otp::{CodeTiming, OtpRegistry, ParamError, Params};
 use crate::secret::Secret;
 
@@ -27,6 +29,10 @@ pub enum EntryError {
     BadFolderName,
     #[error("a folder colour or icon is a short lowercase name")]
     BadFolderLook,
+    #[error("a website is at most 2048 characters, without control characters")]
+    BadWebsite,
+    #[error("an icon image is at most 64 KiB")]
+    IconTooLarge,
     #[error("a folder cannot be inside itself")]
     FolderCycle,
     #[error("only accounts offered as duplicates can be dropped, and one of each must stay")]
@@ -52,6 +58,8 @@ pub struct NewEntry {
     pub secret: Secret,
     pub params: Params,
     pub icon: Option<String>,
+    pub website: Option<String>,
+    pub icon_image: Option<Vec<u8>>,
     pub tags: Vec<String>,
     pub notes: String,
 }
@@ -76,8 +84,40 @@ pub struct EntryChanges {
     pub params: Option<Params>,
     /// `Some(None)` removes the icon.
     pub icon: Option<Option<String>>,
+    /// `Some(None)` removes the website.
+    pub website: Option<Option<String>>,
+    /// `Some(None)` removes the icon image.
+    pub icon_image: Option<Option<Vec<u8>>>,
     pub tags: Option<Vec<String>>,
     pub notes: Option<String>,
+}
+
+/// Trims a website and refuses one too long or holding control characters; blank means none.
+pub(super) fn clean_website(website: Option<String>) -> Result<Option<String>, EntryError> {
+    match website {
+        None => Ok(None),
+        Some(website) => {
+            let website = trimmed(&website);
+            if website.is_empty() {
+                return Ok(None);
+            }
+            if website.chars().count() > MAX_WEBSITE_CHARS || website.chars().any(char::is_control)
+            {
+                return Err(EntryError::BadWebsite);
+            }
+            Ok(Some(website))
+        }
+    }
+}
+
+/// Keeps an icon image within the vault cap; an empty one means none.
+pub(super) fn clean_icon_image(image: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, EntryError> {
+    match image {
+        None => Ok(None),
+        Some(image) if image.is_empty() => Ok(None),
+        Some(image) if image.len() > MAX_ICON_BYTES => Err(EntryError::IconTooLarge),
+        Some(image) => Ok(Some(image)),
+    }
 }
 
 impl NewEntry {
@@ -115,6 +155,8 @@ impl VaultData {
             secret: new.secret,
             params: new.params,
             icon: new.icon,
+            website: clean_website(new.website)?,
+            icon_image: clean_icon_image(new.icon_image)?,
             tags: clean_tags(new.tags),
             notes: new.notes,
             folder: None,
@@ -140,6 +182,10 @@ impl VaultData {
         if let Some(secret) = &changes.secret {
             validate_secret(secret)?;
         }
+        let (website, icon_image) = (
+            changes.website.map(clean_website).transpose()?,
+            changes.icon_image.map(clean_icon_image).transpose()?,
+        );
         if let Some(params) = &changes.params {
             validate_params(registry, &entry.otp_type, params)?;
         }
@@ -157,6 +203,12 @@ impl VaultData {
         }
         if let Some(icon) = changes.icon {
             entry.icon = icon;
+        }
+        if let Some(website) = website {
+            entry.website = website;
+        }
+        if let Some(icon_image) = icon_image {
+            entry.icon_image = icon_image;
         }
         if let Some(tags) = changes.tags {
             entry.tags = clean_tags(tags);
@@ -390,6 +442,8 @@ mod tests {
             secret: Secret::new(vec![1; 20]),
             params: Params::new(),
             icon: None,
+            website: None,
+            icon_image: None,
             tags: Vec::new(),
             notes: String::new(),
         }
@@ -528,6 +582,67 @@ mod tests {
     }
 
     #[test]
+    fn editing_can_set_and_remove_the_website_and_the_icon_image() {
+        let mut data = vault_with(&[("A", "a")]);
+        let changes = EntryChanges {
+            website: Some(Some("  https://example.com  ".into())),
+            icon_image: Some(Some(vec![1, 2, 3])),
+            ..EntryChanges::default()
+        };
+        data.edit_entry(id(1), changes, &registry(), 11).unwrap();
+        let entry = data.entry(id(1)).unwrap();
+        assert_eq!(entry.website.as_deref(), Some("https://example.com"));
+        assert_eq!(entry.icon_image, Some(vec![1, 2, 3]));
+
+        let blank = EntryChanges {
+            website: Some(Some("   ".into())),
+            ..EntryChanges::default()
+        };
+        data.edit_entry(id(1), blank, &registry(), 12).unwrap();
+        assert_eq!(data.entry(id(1)).unwrap().website, None);
+
+        let changes = EntryChanges {
+            icon_image: Some(None),
+            ..EntryChanges::default()
+        };
+        data.edit_entry(id(1), changes, &registry(), 13).unwrap();
+        let entry = data.entry(id(1)).unwrap();
+        assert_eq!(entry.icon_image, None);
+    }
+
+    #[test]
+    fn a_website_or_icon_image_the_vault_cannot_hold_is_refused() {
+        let mut data = vault_with(&[("A", "a")]);
+        let control = EntryChanges {
+            website: Some(Some("https://example.com\u{7}".into())),
+            ..EntryChanges::default()
+        };
+        assert!(matches!(
+            data.edit_entry(id(1), control, &registry(), 11),
+            Err(EntryError::BadWebsite)
+        ));
+        let long = EntryChanges {
+            website: Some(Some("x".repeat(MAX_WEBSITE_CHARS + 1))),
+            ..EntryChanges::default()
+        };
+        assert!(matches!(
+            data.edit_entry(id(1), long, &registry(), 11),
+            Err(EntryError::BadWebsite)
+        ));
+        let image = EntryChanges {
+            icon_image: Some(Some(vec![0; MAX_ICON_BYTES + 1])),
+            ..EntryChanges::default()
+        };
+        assert!(matches!(
+            data.edit_entry(id(1), image, &registry(), 11),
+            Err(EntryError::IconTooLarge)
+        ));
+        let entry = data.entry(id(1)).unwrap();
+        assert_eq!(entry.website, None);
+        assert_eq!(entry.icon_image, None);
+    }
+
+    #[test]
     fn a_rejected_edit_changes_nothing() {
         let mut data = vault_with(&[("A", "a")]);
         let changes = EntryChanges {
@@ -642,6 +757,8 @@ mod tests {
             secret: Secret::new(vec![seed; 20]),
             params: Params::new(),
             icon: None,
+            website: None,
+            icon_image: None,
             tags: Vec::new(),
             notes: String::new(),
         }

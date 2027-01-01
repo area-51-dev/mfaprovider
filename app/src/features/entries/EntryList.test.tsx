@@ -14,6 +14,8 @@ function entry(overrides: Partial<EntryView> & { id: string }): EntryView {
     issuer: "Issuer",
     account: "account",
     icon: null,
+    website: null,
+    icon_image: null,
     tags: [],
     notes: "",
     folder_id: null,

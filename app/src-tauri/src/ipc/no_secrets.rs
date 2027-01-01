@@ -19,6 +19,8 @@ fn vault_with_known_seed() -> VaultData {
             secret: Secret::new(SEED.to_vec()),
             params: Params::new(),
             icon: None,
+            website: None,
+            icon_image: None,
             tags: vec!["tag".into()],
             notes: "note".into(),
         };

@@ -104,6 +104,8 @@ impl Token {
             secret: Secret::new(self.secret_bytes().to_vec()),
             params: self.params(otp_type)?,
             icon: None,
+            website: None,
+            icon_image: None,
             tags: Vec::new(),
             notes: String::new(),
         };

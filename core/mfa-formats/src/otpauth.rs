@@ -74,6 +74,8 @@ pub fn parse_otpauth(uri: &str, registry: &OtpRegistry) -> Result<NewEntry, Otpa
         account,
         secret,
         icon: None,
+        website: None,
+        icon_image: None,
         tags: Vec::new(),
         notes: String::new(),
     };
@@ -517,6 +519,8 @@ mod tests {
                 secret: new.secret,
                 params: new.params,
                 icon: None,
+                website: None,
+                icon_image: None,
                 tags: Vec::new(),
                 notes: String::new(),
                 folder: None,

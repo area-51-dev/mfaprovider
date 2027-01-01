@@ -2,6 +2,7 @@
 //! No I/O: callers pass text or bytes in and get entries or errors out.
 
 pub mod archive;
+pub mod icon;
 pub mod import;
 pub mod merge;
 pub mod migration;

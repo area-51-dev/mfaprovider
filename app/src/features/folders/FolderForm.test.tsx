@@ -14,6 +14,7 @@ const work: FolderView = {
   name: "Work",
   color: "blue",
   icon: "briefcase",
+  icon_image: null,
   account_count: 3,
   sync_target: null,
 };
@@ -89,7 +90,13 @@ describe("changing a folder", () => {
     await user.type(screen.getByLabelText("Folder name"), "Job");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(api.editFolder).toHaveBeenCalledWith("f1", { name: "Job", color: "blue", icon: "briefcase" });
+    expect(api.editFolder).toHaveBeenCalledWith("f1", {
+      name: "Job",
+      color: "blue",
+      icon: "briefcase",
+      icon_image_base64: null,
+      clear_icon_image: false,
+    });
   });
 
   it("asks before deleting and says the accounts are kept", async () => {

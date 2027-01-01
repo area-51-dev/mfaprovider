@@ -56,6 +56,8 @@ fn entry(number: u8) -> Entry {
         secret: Secret::new(vec![number; 20]),
         params: Params::new(),
         icon: None,
+        website: None,
+        icon_image: None,
         tags: Vec::new(),
         notes: String::new(),
         folder: None,

@@ -8,7 +8,7 @@ use mfa_core::vault::{
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::dto::parse_entry_id;
+use super::dto::{encode_icon, parse_entry_id, prepare_icon};
 use super::error::IpcError;
 use super::service::VaultService;
 use super::sync_service::{encode_target, parse_target};
@@ -22,6 +22,9 @@ pub struct FolderView {
     pub color: String,
     /// A name from the icon set the screens know.
     pub icon: String,
+    /// The prepared icon as base64 PNG text, shown beside the named icon; `None` when the
+    /// folder has none.
+    pub icon_image: Option<String>,
     /// How many accounts are in this folder.
     pub account_count: u32,
     /// The sync target whose file keeps this folder; none when it stays on this device only.
@@ -95,6 +98,9 @@ pub struct FolderChangesRequest {
     pub name: Option<String>,
     pub color: Option<String>,
     pub icon: Option<String>,
+    /// The prepared icon as base64 PNG text; removed with `clear_icon_image`.
+    pub icon_image_base64: Option<String>,
+    pub clear_icon_image: bool,
 }
 
 fn folder_views(data: &VaultData) -> Vec<FolderView> {
@@ -111,6 +117,7 @@ fn folder_views(data: &VaultData) -> Vec<FolderView> {
                 name: folder.name.clone(),
                 color: folder.color.clone(),
                 icon: folder.icon.clone(),
+                icon_image: encode_icon(folder.icon_image.as_deref()),
                 account_count: u32::try_from(inside).unwrap_or(u32::MAX),
                 sync_target: data.target_of_folder(folder.id).map(encode_target),
             }
@@ -135,10 +142,19 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
     }
 
     pub fn edit_folder(&mut self, id: &str, request: FolderChangesRequest) -> Result<(), IpcError> {
+        let icon_image = if request.clear_icon_image {
+            Some(None)
+        } else {
+            match request.icon_image_base64 {
+                None => None,
+                Some(text) => Some(Some(prepare_icon(&text)?)),
+            }
+        };
         let changes = FolderChanges {
             name: request.name,
             color: request.color,
             icon: request.icon,
+            icon_image,
             parent: None,
         };
         Ok(self.session.edit_folder(parse_entry_id(id)?, changes)?)
@@ -508,6 +524,8 @@ mod tests {
                     name: Some("Job".into()),
                     color: Some("green".into()),
                     icon: None,
+                    icon_image_base64: None,
+                    clear_icon_image: false,
                 },
             )
             .unwrap();

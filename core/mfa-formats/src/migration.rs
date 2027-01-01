@@ -198,6 +198,8 @@ impl RawAccount {
             secret: Secret::new(self.secret.to_vec()),
             params,
             icon: None,
+            website: None,
+            icon_image: None,
             tags: Vec::new(),
             notes: String::new(),
         };

@@ -37,6 +37,8 @@ fn totp(account: &str) -> NewEntry {
         secret: Secret::new(b"12345678901234567890".to_vec()),
         params: Params::new().with("digits", "8"),
         icon: None,
+        website: None,
+        icon_image: None,
         tags: Vec::new(),
         notes: String::new(),
     }

@@ -1142,6 +1142,8 @@ mod tests {
             secret: crate::secret::Secret::new(b"12345678901234567890".to_vec()),
             params: crate::otp::Params::new().with("digits", "8"),
             icon: None,
+            website: None,
+            icon_image: None,
             tags: Vec::new(),
             notes: String::new(),
         }
@@ -1246,6 +1248,7 @@ mod tests {
             name: name.into(),
             color: "blue".into(),
             icon: "briefcase".into(),
+            icon_image: None,
             parent: parent.map(id),
             created_at: 0,
             updated_at: 0,

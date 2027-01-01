@@ -165,6 +165,8 @@ fn account(name: &str) -> NewEntry {
         secret: Secret::new(name.repeat(10).into_bytes()),
         params: Params::new(),
         icon: None,
+        website: None,
+        icon_image: None,
         tags: Vec::new(),
         notes: String::new(),
     }

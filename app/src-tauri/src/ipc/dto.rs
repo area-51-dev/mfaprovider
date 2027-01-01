@@ -7,6 +7,9 @@
 
 use std::collections::BTreeMap;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+
 use mfa_core::otp::{OtpRegistry, ParamKind, ParamSpec, Params};
 use mfa_core::password_strength::PasswordStrength;
 use mfa_core::secret::Secret;
@@ -261,6 +264,10 @@ pub struct EntryView {
     pub issuer: String,
     pub account: String,
     pub icon: Option<String>,
+    /// The site this account is for, when the person typed one.
+    pub website: Option<String>,
+    /// The prepared icon as base64 PNG text; `None` when the account has none.
+    pub icon_image: Option<String>,
     pub tags: Vec<String>,
     pub notes: String,
     /// The folder this account is in, if any.
@@ -283,11 +290,13 @@ pub struct NewEntryRequest {
     pub secret_base32: String,
     pub params: BTreeMap<String, String>,
     pub icon: Option<String>,
+    pub website: Option<String>,
     pub tags: Vec<String>,
     pub notes: String,
 }
 
-/// Fields to change; `null` leaves a field as it is. The icon is removed with `clear_icon`.
+/// Fields to change; `null` leaves a field as it is. The icon and the website are removed with
+/// their `clear_` flags; the icon image arrives as base64 PNG text.
 #[derive(Debug, Deserialize, TS)]
 #[ts(export)]
 pub struct EntryChangesRequest {
@@ -297,6 +306,10 @@ pub struct EntryChangesRequest {
     pub params: Option<BTreeMap<String, String>>,
     pub icon: Option<String>,
     pub clear_icon: bool,
+    pub website: Option<String>,
+    pub clear_website: bool,
+    pub icon_image_base64: Option<String>,
+    pub clear_icon_image: bool,
     pub tags: Option<Vec<String>>,
     pub notes: Option<String>,
 }
@@ -464,6 +477,8 @@ pub fn apply_edits(draft: &NewEntry, edits: DraftEditsRequest) -> NewEntry {
         secret: Secret::new(draft.secret.as_bytes().to_vec()),
         params: to_params(edits.params),
         icon: draft.icon.clone(),
+        website: draft.website.clone(),
+        icon_image: draft.icon_image.clone(),
         tags: edits.tags,
         notes: edits.notes,
     }
@@ -610,6 +625,8 @@ impl EntryView {
             issuer: entry.issuer.clone(),
             account: entry.account.clone(),
             icon: entry.icon.clone(),
+            website: entry.website.clone(),
+            icon_image: encode_icon(entry.icon_image.as_deref()),
             tags: entry.tags.clone(),
             notes: entry.notes.clone(),
             folder_id: entry.folder.map(|folder| folder.to_string()),
@@ -657,6 +674,20 @@ fn to_params(map: BTreeMap<String, String>) -> Params {
     })
 }
 
+/// The icon image as the base64 PNG text the page renders as a data URI.
+pub(super) fn encode_icon(image: Option<&[u8]>) -> Option<String> {
+    image.map(|image| STANDARD.encode(image))
+}
+
+/// The icon image the page uploaded, as base64 PNG text: decoded and prepared like an upload,
+/// so what the vault holds is always a small PNG.
+pub(super) fn prepare_icon(text: &str) -> Result<Vec<u8>, IpcError> {
+    let bytes = STANDARD
+        .decode(text)
+        .map_err(|_| IpcError::invalid_input("the icon image is not valid base64"))?;
+    Ok(mfa_formats::icon::prepare_icon(&bytes)?)
+}
+
 impl TryFrom<NewEntryRequest> for NewEntry {
     type Error = IpcError;
 
@@ -668,6 +699,8 @@ impl TryFrom<NewEntryRequest> for NewEntry {
             secret: parse_secret(&request.secret_base32)?,
             params: to_params(request.params),
             icon: request.icon,
+            website: request.website,
+            icon_image: None,
             tags: request.tags,
             notes: request.notes,
         })
@@ -683,6 +716,19 @@ impl TryFrom<EntryChangesRequest> for EntryChanges {
         } else {
             request.icon.map(Some)
         };
+        let website = if request.clear_website {
+            Some(None)
+        } else {
+            request.website.map(Some)
+        };
+        let icon_image = if request.clear_icon_image {
+            Some(None)
+        } else {
+            match request.icon_image_base64 {
+                None => None,
+                Some(text) => Some(Some(prepare_icon(&text)?)),
+            }
+        };
         Ok(Self {
             issuer: request.issuer,
             account: request.account,
@@ -693,6 +739,8 @@ impl TryFrom<EntryChangesRequest> for EntryChanges {
                 .transpose()?,
             params: request.params.map(to_params),
             icon,
+            website,
+            icon_image,
             tags: request.tags,
             notes: request.notes,
         })
@@ -719,12 +767,44 @@ mod tests {
             secret: Secret::new(SEED.to_vec()),
             params: Params::new(),
             icon: Some("example".into()),
+            website: Some("https://example.com".into()),
+            icon_image: Some(small_png()),
             tags: vec!["work".into()],
             notes: "a note".into(),
         };
         data.add_entry(id, new, &registry, 1_700_000_000_123)
             .unwrap();
         (data, id)
+    }
+
+    /// An 8×8 PNG, as the upload pipeline would have prepared it.
+    fn small_png() -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut out, 8, 8);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().unwrap();
+            writer.write_image_data(&vec![0_u8; 8 * 8 * 4]).unwrap();
+        }
+        out
+    }
+
+    fn no_changes_request() -> EntryChangesRequest {
+        EntryChangesRequest {
+            issuer: None,
+            account: None,
+            secret_base32: None,
+            params: None,
+            icon: None,
+            clear_icon: false,
+            website: None,
+            clear_website: false,
+            icon_image_base64: None,
+            clear_icon_image: false,
+            tags: None,
+            notes: None,
+        }
     }
 
     fn views_at(data: &VaultData, now_ms: i64) -> Vec<EntryView> {
@@ -739,6 +819,8 @@ mod tests {
         let view = &views[0];
         assert_eq!(view.id, id.to_string());
         assert_eq!(view.issuer, "Example");
+        assert_eq!(view.website.as_deref(), Some("https://example.com"));
+        assert_eq!(view.icon_image, Some(STANDARD.encode(small_png())));
         assert_eq!(view.tags, ["work"]);
         let CodeState::Ready {
             text,
@@ -750,6 +832,39 @@ mod tests {
         };
         assert_eq!(text.len(), 6);
         assert_eq!((*period_seconds, *seconds_remaining), (Some(30), Some(1)));
+    }
+
+    #[test]
+    fn changes_carry_the_website_and_a_prepared_icon_image() {
+        let request = EntryChangesRequest {
+            website: Some("https://example.com".into()),
+            icon_image_base64: Some(STANDARD.encode(small_png())),
+            ..no_changes_request()
+        };
+        let changes = EntryChanges::try_from(request).unwrap();
+        assert_eq!(changes.website, Some(Some("https://example.com".into())));
+        assert_eq!(
+            changes.icon_image,
+            Some(Some(mfa_formats::icon::prepare_icon(&small_png()).unwrap()))
+        );
+
+        let cleared = EntryChangesRequest {
+            clear_website: true,
+            clear_icon_image: true,
+            ..no_changes_request()
+        };
+        let changes = EntryChanges::try_from(cleared).unwrap();
+        assert_eq!(changes.website, Some(None));
+        assert_eq!(changes.icon_image, Some(None));
+    }
+
+    #[test]
+    fn an_icon_image_that_is_not_an_image_is_refused() {
+        let request = EntryChangesRequest {
+            icon_image_base64: Some(STANDARD.encode(b"not an image")),
+            ..no_changes_request()
+        };
+        assert!(EntryChanges::try_from(request).is_err());
     }
 
     #[test]
@@ -816,7 +931,7 @@ mod tests {
         let request: NewEntryRequest = serde_json::from_value(serde_json::json!({
             "otp_type": "totp", "issuer": "I", "account": "a",
             "secret_base32": "not base32!!", "params": {},
-            "icon": null, "tags": [], "notes": ""
+            "icon": null, "website": null, "tags": [], "notes": ""
         }))
         .unwrap();
         let error = NewEntry::try_from(request).unwrap_err();
@@ -828,14 +943,9 @@ mod tests {
     fn changes_translate_the_icon_cases() {
         let change = |icon: Option<&str>, clear_icon: bool| {
             EntryChanges::try_from(EntryChangesRequest {
-                issuer: None,
-                account: None,
-                secret_base32: None,
-                params: None,
                 icon: icon.map(str::to_owned),
                 clear_icon,
-                tags: None,
-                notes: None,
+                ..no_changes_request()
             })
             .unwrap()
             .icon

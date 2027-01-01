@@ -28,6 +28,8 @@ const entry: EntryView = {
   issuer: "GitHub",
   account: "alice",
   icon: null,
+  website: null,
+  icon_image: null,
   tags: ["work", "mail"],
   notes: "note",
   folder_id: null,
@@ -96,6 +98,7 @@ describe("requests", () => {
       secret_base32: "JBSWY3DP",
       params: { algorithm: "SHA1", digits: "6", period: "30" },
       icon: null,
+      website: null,
       tags: ["x", "y"],
       notes: "",
     });

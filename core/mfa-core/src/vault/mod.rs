@@ -41,7 +41,10 @@ pub use history::{Event, EventKind, History, MAX_EVENTS};
 pub use kdf::{run_kdf_benchmark, tune_kdf_params, KdfParams};
 pub use look_alikes::LookAlikes;
 pub use merge::{merge, Merged};
-pub use model::{Entry, EntryId, Extra, Folder, Placement, Tombstone, VaultData};
+pub use model::{
+    Entry, EntryId, Extra, Folder, Placement, Tombstone, VaultData, MAX_ICON_BYTES,
+    MAX_WEBSITE_CHARS,
+};
 pub use rng::Rng;
 pub use session::{
     JoinPreview, LockPolicy, PendingJoin, PendingMove, PendingSyncSetup, Renamed, SessionError,

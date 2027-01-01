@@ -911,6 +911,8 @@ fn copy_definition(definition: &NewEntry) -> NewEntry {
         secret: mfa_core::secret::Secret::new(definition.secret.as_bytes().to_vec()),
         params: definition.params.clone(),
         icon: definition.icon.clone(),
+        website: definition.website.clone(),
+        icon_image: definition.icon_image.clone(),
         tags: definition.tags.clone(),
         notes: definition.notes.clone(),
     }
@@ -927,6 +929,8 @@ fn entry_definition(entry: &Entry) -> NewEntry {
         secret: mfa_core::secret::Secret::new(entry.secret.as_bytes().to_vec()),
         params: entry.params.clone(),
         icon: entry.icon.clone(),
+        website: entry.website.clone(),
+        icon_image: entry.icon_image.clone(),
         tags: entry.tags.clone(),
         notes: entry.notes.clone(),
     }
@@ -1098,6 +1102,7 @@ pub(super) mod test_support {
             secret_base32: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ".into(),
             params: [("digits".to_owned(), "8".to_owned())].into(),
             icon: None,
+            website: None,
             tags: vec![],
             notes: String::new(),
         }
@@ -1130,6 +1135,10 @@ mod tests {
             params: None,
             icon: None,
             clear_icon: false,
+            website: None,
+            clear_website: false,
+            icon_image_base64: None,
+            clear_icon_image: false,
             tags: None,
             notes: None,
         }

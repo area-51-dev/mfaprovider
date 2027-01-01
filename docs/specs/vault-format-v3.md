@@ -29,6 +29,17 @@ SyncTarget = { "name": text,                    (new: what the user calls it; "S
 - A record is written to the file of its target only. Deletion markers are written to every file (an id says nothing about what it was).
 - Records of a type this version does not know travel with the default target only.
 
+## Optional item fields added without a version bump
+Accounts and folders carry two optional fields added after version 3 (TASK-0088, ADR-0057). They travel with the record like any other field — into sync files and export files — and absence means the item has none:
+
+```
+Account = { ..., "website": text (optional), "icon_image": <bytes> (optional) }
+Folder  = { ..., "icon_image": <bytes> (optional) }
+```
+- `website` is the site the account is for: trimmed, at most 2048 characters, without control characters; blank means none.
+- `icon_image` is a prepared icon: PNG bytes, at most 64 KiB. The pipeline that makes them box-downscales uploads and fetched favicons to at most 64 × 64 pixels; a reader refuses a file whose `icon_image` is over the cap or not a PNG.
+- No `"v"` changes for them, as with `placements`: a reader older than this addition keeps them among the record's unknown fields and writes them back unchanged.
+
 ## The sync file does not change
 The sync file's payload stays at `"v": 2`: it holds only shared data, which version 3 did not change, so a device on version 2 can still read what a version 3 device writes. See [sync-format-v1.md](sync-format-v1.md).
 

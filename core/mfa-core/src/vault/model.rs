@@ -12,6 +12,11 @@ use crate::secret::Secret;
 /// so saving never drops them (ADR-0011).
 pub type Extra = BTreeMap<String, Value>;
 
+/// The largest icon image one account or folder stores, in bytes (TASK-0088).
+pub const MAX_ICON_BYTES: usize = 64 * 1024;
+/// The longest website URL one account carries, in characters (TASK-0088).
+pub const MAX_WEBSITE_CHARS: usize = 2048;
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct EntryId([u8; 16]);
 
@@ -85,6 +90,10 @@ pub struct Entry {
     pub secret: Secret,
     pub params: Params,
     pub icon: Option<String>,
+    /// The site this account is for, when the person typed one (TASK-0088).
+    pub website: Option<String>,
+    /// The prepared PNG icon, at most [`MAX_ICON_BYTES`]; `None` when the account has none.
+    pub icon_image: Option<Vec<u8>>,
     pub tags: Vec<String>,
     pub notes: String,
     /// The folder this account is in; `None`, or a folder that is not there, means no folder.
@@ -104,6 +113,8 @@ pub struct Folder {
     pub color: String,
     /// A name from the icon set the screens offer; kept as text so the set can grow.
     pub icon: String,
+    /// A prepared PNG icon shown beside the named icon, at most [`MAX_ICON_BYTES`].
+    pub icon_image: Option<Vec<u8>>,
     /// A folder this one is in. The format allows nesting; the screens show one level.
     pub parent: Option<EntryId>,
     pub created_at: i64,
@@ -266,6 +277,8 @@ mod tests {
             secret: Secret::new(b"topsecretseed".to_vec()),
             params: Params::new(),
             icon: None,
+            website: None,
+            icon_image: None,
             tags: Vec::new(),
             notes: String::new(),
             folder: None,

@@ -2,6 +2,7 @@ use mfa_core::vault::{
     EntryError, SessionError, SyncError, SyncFileError, SyncSecretError, VaultError,
 };
 use mfa_formats::archive::ArchiveError;
+use mfa_formats::icon::IconError;
 use mfa_formats::otpauth::OtpauthError;
 use mfa_formats::qr::QrImageError;
 use mfa_sync::{ProviderError, RoundError};
@@ -165,6 +166,12 @@ impl From<ArchiveError> for IpcError {
 
 impl From<QrImageError> for IpcError {
     fn from(error: QrImageError) -> Self {
+        Self::invalid_input(error.to_string())
+    }
+}
+
+impl From<IconError> for IpcError {
+    fn from(error: IconError) -> Self {
         Self::invalid_input(error.to_string())
     }
 }

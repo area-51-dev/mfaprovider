@@ -34,6 +34,10 @@ describe("client calls", () => {
       params: null,
       icon: null,
       clear_icon: false,
+      website: null,
+      clear_website: false,
+      icon_image_base64: null,
+      clear_icon_image: false,
       tags: null,
       notes: null,
     };

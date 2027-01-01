@@ -313,6 +313,7 @@ mod tests {
             name: name.into(),
             color: "blue".into(),
             icon: "briefcase".into(),
+            icon_image: None,
             parent: parent.map(id),
             created_at: 0,
             updated_at: 0,

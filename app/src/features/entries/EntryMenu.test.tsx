@@ -14,6 +14,8 @@ const github: EntryView = {
   issuer: "GitHub",
   account: "alice",
   icon: null,
+  website: null,
+  icon_image: null,
   tags: [],
   notes: "",
   folder_id: null,

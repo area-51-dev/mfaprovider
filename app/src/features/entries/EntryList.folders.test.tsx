@@ -16,6 +16,8 @@ function entry(id: string, issuer: string, account: string, folder: string | nul
     issuer,
     account,
     icon: null,
+    website: null,
+    icon_image: null,
     tags: [],
     notes: "",
     folder_id: folder,
@@ -31,6 +33,7 @@ const work: FolderView = {
   name: "Work",
   color: "blue",
   icon: "briefcase",
+  icon_image: null,
   account_count: 2,
   sync_target: null,
 };
@@ -39,6 +42,7 @@ const fun: FolderView = {
   name: "Games",
   color: "red",
   icon: "games",
+  icon_image: null,
   account_count: 0,
   sync_target: null,
 };
@@ -420,6 +424,7 @@ describe("merging doubled folders from the warning", () => {
       name: "Work",
       color: "blue",
       icon: "briefcase",
+      icon_image: null,
       account_count: 0,
       sync_target: null,
     };

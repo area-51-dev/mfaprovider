@@ -10,6 +10,11 @@ color: string,
  */
 icon: string, 
 /**
+ * The prepared icon as base64 PNG text, shown beside the named icon; `None` when the
+ * folder has none.
+ */
+icon_image: string | null, 
+/**
  * How many accounts are in this folder.
  */
 account_count: number, 

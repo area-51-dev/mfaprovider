@@ -6,6 +6,7 @@ use ciborium::value::Integer;
 use ciborium::Value;
 use zeroize::{Zeroize, Zeroizing};
 
+use super::entries::{clean_icon_image, clean_website};
 use super::error::VaultError;
 use super::history::{Event, EventKind, History};
 use super::migrate::{self, CURRENT_VERSION};
@@ -37,7 +38,7 @@ const PAYLOAD_KEYS: [&str; 8] = [
 const HISTORY_KEY: &str = "history";
 const SYNC_KEY: &str = "syncs";
 const PLACEMENTS_KEY: &str = "placements";
-const ENTRY_KEYS: [&str; 13] = [
+const ENTRY_KEYS: [&str; 15] = [
     "type",
     "parent",
     "id",
@@ -47,22 +48,27 @@ const ENTRY_KEYS: [&str; 13] = [
     "secret",
     "params",
     "icon",
+    "website",
+    "icon_image",
     "tags",
     "notes",
     "created_at",
     "updated_at",
 ];
 
-const FOLDER_KEYS: [&str; 8] = [
+const FOLDER_KEYS: [&str; 9] = [
     "type",
     "id",
     "name",
     "color",
     "icon",
+    "icon_image",
     "parent",
     "created_at",
     "updated_at",
 ];
+
+const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 fn invalid(message: impl Into<String>) -> VaultError {
     VaultError::InvalidPayload(message.into())
@@ -334,6 +340,9 @@ fn folder_value(folder: &Folder) -> Value {
         ("created_at".to_owned(), int(folder.created_at)),
         ("updated_at".to_owned(), int(folder.updated_at)),
     ]);
+    if let Some(icon_image) = &folder.icon_image {
+        fields.insert("icon_image".to_owned(), Value::Bytes(icon_image.clone()));
+    }
     if let Some(parent) = folder.parent {
         fields.insert(
             "parent".to_owned(),
@@ -430,6 +439,12 @@ fn entry_value(entry: &Entry) -> Value {
     if let Some(icon) = &entry.icon {
         fields.insert("icon".to_owned(), text(icon));
     }
+    if let Some(website) = &entry.website {
+        fields.insert("website".to_owned(), text(website));
+    }
+    if let Some(icon_image) = &entry.icon_image {
+        fields.insert("icon_image".to_owned(), Value::Bytes(icon_image.clone()));
+    }
     if let Some(folder) = entry.folder {
         fields.insert(
             "parent".to_owned(),
@@ -500,6 +515,14 @@ impl Fields {
             None => Ok(None),
             Some(Value::Text(text)) => Ok(Some(text)),
             Some(_) => Err(wrong_type(key, "text")),
+        }
+    }
+
+    fn optional_bytes(&mut self, key: &str) -> Result<Option<Vec<u8>>, VaultError> {
+        match self.0.remove(key) {
+            None => Ok(None),
+            Some(Value::Bytes(bytes)) => Ok(Some(bytes)),
+            Some(_) => Err(wrong_type(key, "bytes")),
         }
     }
 
@@ -704,6 +727,8 @@ fn decode_entry(value: Value) -> Result<Entry, VaultError> {
         secret: Secret::new(fields.bytes("secret")?),
         params: decode_params(fields.take("params")?)?,
         icon: fields.optional_text("icon")?,
+        website: optional_website(&mut fields)?,
+        icon_image: optional_icon_image(&mut fields)?,
         tags: decode_tags(fields.array("tags")?)?,
         notes: fields.text("notes")?,
         folder: fields.optional_id("parent")?,
@@ -749,11 +774,32 @@ fn decode_folder(value: Value) -> Result<Folder, VaultError> {
         name: fields.text("name")?,
         color: fields.text("color")?,
         icon: fields.text("icon")?,
+        icon_image: optional_icon_image(&mut fields)?,
         parent: fields.optional_id("parent")?,
         created_at: fields.int("created_at")?,
         updated_at: fields.int("updated_at")?,
         extra: fields.into_extra(),
     })
+}
+
+/// A website a file carries is cleaned the way the vault cleans one, so a sync file cannot hold
+/// what the vault would refuse.
+fn optional_website(fields: &mut Fields) -> Result<Option<String>, VaultError> {
+    clean_website(fields.optional_text("website")?).map_err(|error| invalid(error.to_string()))
+}
+
+/// An icon image a file carries must be within the vault cap and a PNG, the only shape the
+/// pipeline writes.
+fn optional_icon_image(fields: &mut Fields) -> Result<Option<Vec<u8>>, VaultError> {
+    let image = clean_icon_image(fields.optional_bytes("icon_image")?)
+        .map_err(|error| invalid(error.to_string()))?;
+    if image
+        .as_deref()
+        .is_some_and(|image| !image.starts_with(PNG_MAGIC))
+    {
+        return Err(invalid("`icon_image` must be a PNG"));
+    }
+    Ok(image)
 }
 
 fn decode_tombstone(value: Value) -> Result<Tombstone, VaultError> {
@@ -842,6 +888,64 @@ mod tests {
         let original = sample_vault();
         let decoded = decode(&encode(&original).unwrap()).unwrap();
         assert_eq!(decoded, original);
+    }
+
+    #[test]
+    fn websites_and_icon_images_round_trip() {
+        let mut data = sample_vault();
+        let png: Vec<u8> = b"\x89PNG\r\n\x1a\nrest of the icon".to_vec();
+        data.entries[0].website = Some("https://example.com".into());
+        data.entries[0].icon_image = Some(png.clone());
+        data.folders[0].icon_image = Some(png);
+
+        let decoded = decode(&encode(&data).unwrap()).unwrap();
+
+        assert_eq!(
+            decoded.entries[0].website.as_deref(),
+            Some("https://example.com")
+        );
+        assert_eq!(decoded.entries[0].icon_image, data.entries[0].icon_image);
+        assert_eq!(decoded.folders[0].icon_image, data.folders[0].icon_image);
+    }
+
+    #[test]
+    fn a_file_cannot_smuggle_a_bad_website_or_icon_image() {
+        let item = |website: Option<&str>, icon_image: Option<Vec<u8>>| {
+            let mut pairs = match v1_entry("a") {
+                Value::Map(pairs) => pairs,
+                other => unreachable!("{other:?}"),
+            };
+            if let Some(website) = website {
+                pairs.push((text("website"), text(website)));
+            }
+            if let Some(icon_image) = icon_image {
+                pairs.push((text("icon_image"), Value::Bytes(icon_image)));
+            }
+            Value::Map(pairs)
+        };
+        let read = |website: Option<&str>, icon_image: Option<Vec<u8>>| {
+            let mut fields = base_payload();
+            fields.insert(
+                "items".into(),
+                Value::Array(vec![item(website, icon_image)]),
+            );
+            decode(&payload_bytes(fields))
+        };
+
+        assert!(matches!(
+            read(Some("https://example.com\u{7}"), None),
+            Err(VaultError::InvalidPayload(_))
+        ));
+        let mut over_cap = PNG_MAGIC.to_vec();
+        over_cap.resize(crate::vault::MAX_ICON_BYTES + PNG_MAGIC.len(), 0);
+        assert!(matches!(
+            read(None, Some(over_cap)),
+            Err(VaultError::InvalidPayload(_))
+        ));
+        assert!(matches!(
+            read(None, Some(b"not a png".to_vec())),
+            Err(VaultError::InvalidPayload(_))
+        ));
     }
 
     #[test]

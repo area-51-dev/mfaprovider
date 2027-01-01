@@ -36,6 +36,8 @@ const entry: EntryView = {
   issuer: "GitHub",
   account: "alice",
   icon: null,
+  website: null,
+  icon_image: null,
   tags: ["work"],
   notes: "n",
   folder_id: null,
@@ -89,6 +91,7 @@ describe("adding an account", () => {
       secret_base32: "JBSWY3DPEHPK3PXP",
       params: { algorithm: "SHA1", digits: "6", period: "30" },
       icon: null,
+      website: null,
       tags: ["work", "mail"],
       notes: "",
     });
@@ -196,6 +199,10 @@ describe("editing an account", () => {
       params: null,
       icon: null,
       clear_icon: false,
+      website: null,
+      clear_website: false,
+      icon_image_base64: null,
+      clear_icon_image: false,
       tags: null,
       notes: null,
     });

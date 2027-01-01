@@ -335,6 +335,14 @@ pub(super) fn digest(entry: &Entry) -> [u8; 32] {
         field(b"icon");
         field(icon.as_bytes());
     }
+    if let Some(website) = &entry.website {
+        field(b"website");
+        field(website.as_bytes());
+    }
+    if let Some(icon_image) = &entry.icon_image {
+        field(b"icon_image");
+        field(icon_image);
+    }
     if let Some(folder) = entry.folder {
         field(b"folder");
         field(folder.as_bytes());
@@ -355,6 +363,10 @@ pub(super) fn folder_digest(folder: &Folder) -> [u8; 32] {
     field(folder.name.as_bytes());
     field(folder.color.as_bytes());
     field(folder.icon.as_bytes());
+    if let Some(icon_image) = &folder.icon_image {
+        field(b"icon_image");
+        field(icon_image);
+    }
     if let Some(parent) = folder.parent {
         field(b"parent");
         field(parent.as_bytes());
@@ -386,6 +398,8 @@ mod tests {
             secret: Secret::new(vec![number; 20]),
             params: Params::new(),
             icon: None,
+            website: None,
+            icon_image: None,
             tags: Vec::new(),
             notes: String::new(),
             folder: None,
@@ -393,6 +407,38 @@ mod tests {
             updated_at,
             extra: Extra::new(),
         }
+    }
+
+    #[test]
+    fn a_website_or_icon_image_change_counts_as_a_change_to_the_entry() {
+        let plain = entry(1, "a", 5);
+        let mut with_website = entry(1, "a", 5);
+        with_website.website = Some("https://example.com".into());
+        let mut with_icon = entry(1, "a", 5);
+        with_icon.icon_image = Some(vec![1, 2, 3]);
+        assert_ne!(digest(&plain), digest(&with_website));
+        assert_ne!(digest(&plain), digest(&with_icon));
+        assert_ne!(digest(&with_website), digest(&with_icon));
+    }
+
+    #[test]
+    fn a_folder_icon_image_change_counts_as_a_change_to_the_folder() {
+        let plain = Folder {
+            id: id(1),
+            name: "Work".into(),
+            color: "blue".into(),
+            icon: "briefcase".into(),
+            icon_image: None,
+            parent: None,
+            created_at: 1,
+            updated_at: 2,
+            extra: Extra::new(),
+        };
+        let with_icon = Folder {
+            icon_image: Some(vec![1, 2, 3]),
+            ..plain.clone()
+        };
+        assert_ne!(folder_digest(&plain), folder_digest(&with_icon));
     }
 
     fn counting(number: u8, counter: u64, updated_at: i64) -> Entry {
@@ -597,6 +643,7 @@ mod tests {
             name: name.into(),
             color: "blue".into(),
             icon: "briefcase".into(),
+            icon_image: None,
             parent: parent.map(id),
             created_at: i64::from(number),
             updated_at,

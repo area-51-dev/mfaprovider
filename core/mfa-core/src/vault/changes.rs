@@ -196,6 +196,7 @@ mod tests {
             name: name.into(),
             color: "blue".into(),
             icon: "briefcase".into(),
+            icon_image: None,
             parent: None,
             created_at: 0,
             updated_at: 0,

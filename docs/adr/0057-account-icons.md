@@ -23,7 +23,7 @@ The user's phrasing — fetch the site's own favicon when the site's URL is know
 Proposed: option 3. Uploads cover accounts and folders (a PNG or JPEG, box-downscaled to at most 64×64, re-encoded as PNG, stored as an optional encrypted vault field, at most one icon per item). On top, an opt-in setting — off by default, desktop only — fetches the favicon of the entry's own website URL when the entry has one and no icon yet; the fetched icon is stored in the vault like an upload, and sync carries it to the phones, which never fetch. A bundled set is not built: with uploads and the fetch, coverage is the person's choice, and the repo carries no third-party marks to maintain. Option 4 is refused: one convenience is not worth the permission.
 
 ## Consequences
-- The vault grows optional fields: `icon` on entries and folders, `website` on entries; added without a version bump like `placements`, carried by export and sync.
+- The vault grows optional fields: `icon_image` on entries and folders, `website` on entries (the entry's existing optional text `icon`, a named-icon surface nothing sets today, stays as it is); added without a version bump like `placements`, carried by export and sync, with caps (8 MiB and 2048 px per side going in, 64 KiB and 64 × 64 pixels stored) and a PNG-only check on read.
 - Desktop gains its first network code path, bounded to one guard-checked fetch per request and one setting; the threat model's network section and the privacy page are updated when this is accepted and built.
 - The fetch is desktop-only, so an icon first seen on a desktop reaches a phone only through sync; on a phone the icon is an upload or nothing. This asymmetry is accepted and said in the UI.
 - Follow-up: TASK-0089's tree view shows the icons too.
