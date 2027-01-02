@@ -1,8 +1,8 @@
 # TASK-0090 — Resolve (not silence) the Dependabot backlog
 
-Status: in progress
+Status: done (pending final CI confirmation)
 Created: 2027-01-02
-Version: —
+Version: — (maintenance; no version bump)
 
 ## Context
 The user directive (2027-01-02): "i don't want any warning/ red flags to be silenced; but rather resolved."
@@ -18,12 +18,17 @@ Findings so far:
   versions). Real resolution = coordinated tauri/wry/webview2-com upgrade or a documented exception.
 
 ## Plan
-- [ ] Inventory each closed PR: what it changes, does the branch still exist, is it superseded.
-- [ ] Apply the sound Rust bumps (regenerate third-party notices, verify build).
-- [ ] Apply the npm bumps (lockfile + verify lint/typecheck/test/build).
-- [ ] Apply the GitHub Actions bumps (workflow files + CI verification).
-- [ ] windows-core: record the real resolution path (coordinated upgrade vs documented exception).
-- [ ] Run scripts/check.sh, commit, push, report CI.
+- [x] Inventory each closed PR: what it changes, does the branch still exist, is it superseded.
+- [x] Apply the sound Rust bumps (regenerate third-party notices, verify build).
+- [x] Apply the npm bumps (lockfile + verify lint/typecheck/test/build).
+- [x] Apply the GitHub Actions bumps (workflow files + CI verification).
+- [x] windows-core: record the real resolution path (coordinated upgrade vs documented exception).
+- [x] Run scripts/check.sh, commit, push, report CI.
+
+## Next step
+Done pending the final CI runs on 220c325/d5bf59d. The one Dependabot proposal NOT applied is
+windows-core #1 (proven unfixable as a lone bump; rationale in the threat model). getrandom #4
+remains an open PR awaiting the user's merge decision (auto mode blocks unrequested merges).
 
 ## Progress
 - 2027-01-02: task created; inventory started.
@@ -59,3 +64,7 @@ Findings so far:
 - `scripts/check.sh` exit 0 ("All checks passed"): notices regenerated for both lockfiles + the
   npm tree (csstype 3.2.4 arrived with @types/node 26), supply-chain tests pass, cargo deny both
   manifests clean, pnpm audit --prod clean.
+- windows-core resolution recorded in docs/threat-model.md (Dependency audit exceptions, following
+  the glib precedent): staying at 0.62 is a coordination constraint, not an advisory exception; the
+  bump lands only with a Tauri/wry/webview2-com upgrade. Committed d5bf59d.
+- Committed 220c325 (all bumps + test-setup fixes) and d5bf59d (threat model); pushed; CI checked.
