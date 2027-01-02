@@ -49,6 +49,7 @@ struct MemoryState {
     bytes: Option<Vec<u8>>,
     copies: Vec<(String, Vec<u8>)>,
     failing: bool,
+    copies_stuck: bool,
 }
 
 /// In-memory [`Storage`]. Clones share the same bytes, so a test can "restart" by
@@ -76,6 +77,11 @@ impl MemoryStorage {
     #[must_use]
     pub fn copies(&self) -> Vec<(String, Vec<u8>)> {
         self.state().copies.clone()
+    }
+
+    /// Makes deleting the old copies fail, while everything else still works.
+    pub fn stick_copies(&self) {
+        self.state().copies_stuck = true;
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, MemoryState> {
@@ -112,7 +118,7 @@ impl Storage for MemoryStorage {
 
     fn discard_copies(&mut self) -> Result<(), StorageError> {
         let mut state = self.state();
-        if state.failing {
+        if state.failing || state.copies_stuck {
             return Err(StorageError::new("simulated write failure"));
         }
         state.copies.clear();

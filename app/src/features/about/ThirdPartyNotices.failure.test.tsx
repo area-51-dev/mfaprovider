@@ -1,15 +1,19 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ThirdPartyNotices } from "./ThirdPartyNotices";
+import { ApiContext } from "@/ipc/api-context";
+import { fakeApi } from "@/test/fake-api";
 
-vi.mock("./third-party-notices.txt?raw", () => {
-  throw new Error("chunk failed to load");
-});
+import { ThirdPartyNotices } from "./ThirdPartyNotices";
 
 describe("ThirdPartyNotices when the text cannot be loaded", () => {
   it("says so instead of loading for ever", async () => {
-    render(<ThirdPartyNotices />);
+    const api = fakeApi({ thirdPartyNotices: vi.fn().mockRejectedValue(new Error("no answer")) });
+    render(
+      <ApiContext.Provider value={api}>
+        <ThirdPartyNotices />
+      </ApiContext.Provider>,
+    );
     expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
   });
 });

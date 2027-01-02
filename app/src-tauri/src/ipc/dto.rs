@@ -221,6 +221,8 @@ impl From<RoundOutcome> for SyncRoundView {
 pub struct PasswordChangeView {
     /// Biometric unlock was on. Its wrap held the old vault key, so it is off now (ADR-0027).
     pub biometric_turned_off: bool,
+    /// Copies of the vault from before could not be deleted; they open with the old password.
+    pub old_copies_left: bool,
 }
 
 /// What a second device or the recovery sheet needs. With the sync password and the file it

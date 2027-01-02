@@ -22,11 +22,13 @@ use super::dto::{
 use super::error::{IpcError, IpcErrorCode};
 use super::folder_service::{
     FolderChangesRequest, FolderMergeView, FolderView, LookAlikesView, NewFolderRequest,
+    SyncMoveView,
 };
 use super::history_service::HistoryEventView;
 use super::service::{VaultService, decode_base64_file};
 use super::sync_file::DocumentAccess;
 use super::sync_service::{self, ServiceAccess};
+use super::updates::UpdateView;
 use crate::export_dialog;
 use crate::platform::{OsRng, SystemClock, tuned_kdf_params};
 use crate::sync_dialog;
@@ -211,7 +213,14 @@ pub async fn favicon_fetch_available() -> bool {
 }
 
 /// The project's page. The page never supplies a link: only this one can be opened.
-const PROJECT_URL: &str = "https://github.com/arashdalir/mfaprovider";
+const PROJECT_URL: &str = "https://github.com/area-51-dev/mfaprovider";
+const RELEASES_URL: &str = "https://github.com/area-51-dev/mfaprovider/releases";
+
+/// The licences of everything bundled in the app, which `scripts/supply-chain` writes.
+#[tauri::command]
+pub async fn third_party_notices() -> &'static str {
+    include_str!("../../../src/features/about/third-party-notices.txt")
+}
 
 #[tauri::command]
 pub async fn app_version(app: tauri::AppHandle) -> String {
@@ -221,10 +230,40 @@ pub async fn app_version(app: tauri::AppHandle) -> String {
 /// Opens the project's page in the system's browser.
 #[tauri::command]
 pub async fn open_project_page(app: tauri::AppHandle) -> Result<(), IpcError> {
-    use tauri_plugin_opener::OpenerExt;
-    app.opener()
-        .open_url(PROJECT_URL, None::<&str>)
-        .map_err(|_| IpcError::invalid_input("the link could not be opened"))
+    open_page(&app, PROJECT_URL)
+}
+
+/// Opens the page the app's releases are downloaded from.
+#[tauri::command]
+pub async fn open_releases_page(app: tauri::AppHandle) -> Result<(), IpcError> {
+    open_page(&app, RELEASES_URL)
+}
+
+fn open_page(app: &tauri::AppHandle, url: &str) -> Result<(), IpcError> {
+    crate::links::open(app, url)
+        .then_some(())
+        .ok_or_else(|| IpcError::invalid_input("the link could not be opened"))
+}
+
+/// Whether a newer release exists (ADR-0056).
+#[tauri::command]
+pub async fn check_for_update(app: tauri::AppHandle) -> Result<UpdateView, IpcError> {
+    #[cfg(desktop)]
+    {
+        let current = app.package_info().version.to_string();
+        Ok(UpdateView {
+            can_check: true,
+            newer: super::updates::newer_release(&current).await?,
+        })
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        Ok(UpdateView {
+            can_check: false,
+            newer: None,
+        })
+    }
 }
 
 #[tauri::command]
@@ -297,6 +336,15 @@ pub async fn place_folder(
     target: Option<String>,
 ) -> Result<(), IpcError> {
     state.service().place_folder(&id, target.as_deref())
+}
+
+#[tauri::command]
+pub async fn sync_moves(
+    state: State<'_, AppState>,
+    entry_ids: Vec<String>,
+    folder_id: Option<String>,
+) -> Result<Vec<SyncMoveView>, IpcError> {
+    state.service().sync_moves(&entry_ids, folder_id.as_deref())
 }
 
 #[tauri::command]

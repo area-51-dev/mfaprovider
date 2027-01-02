@@ -279,6 +279,22 @@ impl VaultData {
         entry.account = trimmed(&with.account);
         entry.secret = with.secret;
         entry.params = with.params;
+        // What the imported file does not say stays as it was.
+        if let Some(website) = clean_website(with.website)? {
+            entry.website = Some(website);
+        }
+        if let Some(image) = clean_icon_image(with.icon_image)? {
+            entry.icon_image = Some(image);
+        }
+        if let Some(icon) = with.icon {
+            entry.icon = Some(icon);
+        }
+        if !with.tags.is_empty() {
+            entry.tags = clean_tags(with.tags);
+        }
+        if !with.notes.is_empty() {
+            entry.notes = with.notes;
+        }
         entry.updated_at = now_ms;
         Ok(())
     }

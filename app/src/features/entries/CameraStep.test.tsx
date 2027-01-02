@@ -5,12 +5,8 @@ import { ApiContext, type VaultApi } from "@/ipc/api-context";
 import { IpcCallError, type DraftView } from "@/ipc/client";
 import { fakeApi } from "@/test/fake-api";
 
-import {
-  CAMERA_SLOW_MS,
-  CameraStep,
-  SCAN_INTERVAL_MS,
-  describeCameraProblem,
-} from "./CameraStep";
+import { CAMERA_SLOW_MS, SCAN_INTERVAL_MS, describeCameraProblem } from "./camera";
+import { CameraStep } from "./CameraStep";
 
 const draft = { draft_id: 1, issuer: "Acme", account: "alice" } as unknown as DraftView;
 const frame = () => Promise.resolve(new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }));

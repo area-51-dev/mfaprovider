@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/notice";
 import { ThemeSwitch } from "@/features/theme/ThemeSwitch";
 import type { Theme } from "@/features/theme/theme";
+import { UpdateSection } from "@/features/updates/UpdateSection";
 import { CredentialName } from "@/features/credentials/CredentialName";
 import { devicePasswordName } from "@/features/credentials/credential-names";
 import { useApi } from "@/ipc/api-context";
@@ -175,6 +176,10 @@ export function SettingsScreen({
           The what&apos;s-new dialog and any later ones. The notes stay under About either way.
         </p>
       </div>
+      <UpdateSection
+        checkOnStart={settings.checkForUpdates}
+        onCheckOnStart={(checkForUpdates) => void update({ ...settings, checkForUpdates })}
+      />
       {fetchAvailable && (
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">

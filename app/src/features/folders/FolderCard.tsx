@@ -6,11 +6,8 @@ import { DROP_ATTRIBUTE, type GripHandlers } from "@/features/entries/drag";
 import type { FolderView } from "@/ipc/generated/FolderView";
 import { cn } from "@/lib/utils";
 
+import { countText } from "./count-text";
 import { FolderBadge } from "./looks";
-
-export function countText(count: number): string {
-  return count === 1 ? "1 account" : `${count} accounts`;
-}
 
 /**
 /** A folder on the list: its icon and name on the first line, how many accounts it holds on the second. */

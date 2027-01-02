@@ -527,3 +527,35 @@ describe("choosing the folder of an account", () => {
     expect(api.putEntryInFolder).not.toHaveBeenCalled();
   });
 });
+
+describe("saving a change that moves the account to another sync", () => {
+  it("saves nothing when the move is refused", async () => {
+    const leaving = [{ account: "Bank · alice", from: "Private", to: null }];
+    const folders = [
+      {
+        id: "f2",
+        name: "Games",
+        color: "red",
+        icon: "games",
+        icon_image: null,
+        account_count: 0,
+        sync_target: null,
+      },
+    ];
+    const { api, onDone } = open(
+      { entry },
+      {
+        listFolders: vi.fn().mockResolvedValue(folders),
+        syncMoves: vi.fn().mockResolvedValue(leaving),
+      },
+    );
+    await userEvent.selectOptions(await screen.findByLabelText("Folder"), "Games");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    expect(api.editEntry).not.toHaveBeenCalled();
+    expect(api.putEntryInFolder).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+});

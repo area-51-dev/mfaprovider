@@ -14,6 +14,8 @@ import type { PasswordChangeView } from "@/ipc/generated/PasswordChangeView";
 import { describeError } from "@/ipc/error-message";
 
 const CHANGED = "Device password changed.";
+const OLD_COPIES_LEFT =
+  "Old copies of the vault could not be deleted. They still open with the old password.";
 const BIOMETRIC_OFF =
   "Unlock with fingerprint or face is now off. Turn it on again to keep using it.";
 
@@ -48,6 +50,7 @@ export function ChangeDevicePassword({ onChanged }: { onChanged?: () => void }) 
       )}
       {outcome && <Notice tone="success">{CHANGED}</Notice>}
       {outcome?.biometric_turned_off && <Notice tone="info">{BIOMETRIC_OFF}</Notice>}
+      {outcome?.old_copies_left && <Notice tone="warning">{OLD_COPIES_LEFT}</Notice>}
     </div>
   );
 }

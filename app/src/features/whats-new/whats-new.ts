@@ -14,6 +14,15 @@ export const WHATS_NEW: Record<string, readonly string[]> = {
     "Update notices can be shown or hidden in Settings; the notes stay under About either way.",
     "When several updates arrived at once, the notes list every version you missed, newest first.",
   ],
+  "0.16.0": [
+    "Give accounts and folders your own icons, and accounts a website.",
+  ],
+  "0.17.0": [
+    "Moving accounts between syncs now moves them in the sync files too, and asks you first.",
+    "Deleting a folder no longer changes where its accounts sync.",
+    "On a computer the app checks for a newer version when it opens. You can turn this off in Settings.",
+    "A shown sync secret hides itself again after a minute.",
+  ],
 };
 
 const SEEN_KEY = "mfa-whats-new-seen";

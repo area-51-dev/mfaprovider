@@ -605,6 +605,25 @@ fn turning_a_target_off_keeps_or_removes_its_accounts_as_asked() {
 }
 
 #[test]
+fn a_move_to_another_sync_is_named_before_it_happens() {
+    let mut two = two_targets();
+    let service = &mut two.device.service;
+    let folder = service.add_folder(folder_request("Job")).unwrap();
+    service.place_folder(&folder, Some(&two.work)).unwrap();
+    let job = service.list_folders().unwrap()[0].id.clone();
+    let account = service.add_entry(totp_request("me")).unwrap();
+
+    let moves = service
+        .sync_moves(std::slice::from_ref(&account), Some(&job))
+        .unwrap();
+
+    assert_eq!(moves.len(), 1);
+    assert_eq!(moves[0].to.as_deref(), Some("Work"));
+    assert!(moves[0].from.is_some());
+    assert!(service.sync_moves(&[account], None).unwrap().is_empty());
+}
+
+#[test]
 fn the_default_can_be_changed() {
     let mut two = two_targets();
     two.device.service.sync_set_default(&two.work).unwrap();

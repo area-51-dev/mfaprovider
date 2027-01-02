@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { CredentialName } from "@/features/credentials/CredentialName";
 import { syncPasswordName, syncSecretName } from "@/features/credentials/credential-names";
-import { CameraScanner, useHasCamera } from "@/features/entries/CameraStep";
+import { useHasCamera } from "@/features/entries/camera";
+import { CameraScanner } from "@/features/entries/CameraStep";
 import { useApi } from "@/ipc/api-context";
 import { describeError } from "@/ipc/error-message";
 import type { FileFingerprintView } from "@/ipc/generated/FileFingerprintView";
@@ -13,7 +14,7 @@ import type { SyncJoinPreview } from "@/ipc/generated/SyncJoinPreview";
 
 import { ChooseSyncFile } from "./ChooseSyncFile";
 import { ChosenFile } from "./ChosenFile";
-import { describeFingerprint } from "./FileFingerprint";
+import { describeFingerprint } from "./fingerprint";
 import { Problem } from "./Problem";
 import { runRound, type RoundReport } from "./round-report";
 import { useAttempt } from "./useAttempt";

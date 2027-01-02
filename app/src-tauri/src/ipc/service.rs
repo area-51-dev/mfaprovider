@@ -889,8 +889,9 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
         if new.is_empty() {
             return Err(IpcError::invalid_input("the new password is empty"));
         }
-        self.session.change_password(current, new, kdf)?;
+        let old_copies_left = self.session.change_password(current, new, kdf)?;
         Ok(PasswordChangeView {
+            old_copies_left,
             biometric_turned_off: self.drop_biometric_wrap(),
         })
     }

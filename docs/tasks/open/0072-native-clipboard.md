@@ -21,6 +21,9 @@ Copying the sync secret (and a code) goes through Rust and Kotlin commands that 
 ## Progress log (append-only, dated)
 - 2026-12-21: Task created.
 - 2026-12-21: Interim done: the confirmation under "Copy secret" says a clipboard history may keep a copy (tested). The native copy is not started: Windows needs Win32 clipboard formats (an `unsafe` dependency in the shell), Android a Kotlin plugin command with `EXTRA_IS_SENSITIVE`; neither can be tried here, the user has to test Win+V and the phone.
+- 2027-01-02: TASK-0091 (F3): the WebView clear is probably refused whenever the app is not
+  focused, which is the normal case when pasting elsewhere. Not yet reproduced. This raises the
+  priority; reproduce first, then build the Rust-side clear before the sensitive-content flags.
 
 ## Next step
 Decide with the user whether the first release waits for it; if not, it is the first task after the release.

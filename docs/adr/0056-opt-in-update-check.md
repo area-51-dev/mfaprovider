@@ -1,6 +1,6 @@
 # ADR-0056: An opt-in update check, and what a network permission would cost
 
-- Status: proposed
+- Status: accepted (user, 2027-01-02: "create a \"check for update\" feature which also does the check everytime the app is opened")
 - Date: 2026-12-26
 - Related tasks: TASK-0087
 
@@ -21,9 +21,10 @@ The security posture makes this awkward on Android:
 4. Two Android build variants, one with and one without `INTERNET`, same application id and signing key so either replaces the other and the vault survives. Doubles the release artifacts and asks every user to pick a variant.
 
 ## Decision
-Proposed: option 2. Desktop gets a "Check for updates" setting, off by default; when on, the app asks GitHub for the newest release tag and shows a notice when it is newer than the running version, with a link to the release page. Android (and desktop while the setting is off) gets the browser link, which needs no permission and no server of ours. Option 3's cost — a network permission in every release build — is not worth a convenience the store or a sideload already covers on Android; option 4's extra variant is not worth the confusion.
+Option 2, with one change the user asked for: on a computer the check runs **at every start and is on by default**; Settings can turn it off, and has a button to check at once. The app reads the list of releases (pre-releases included, drafts not), keeps only a version number, and offers to open the releases page. Nothing is downloaded or installed by itself. Phones get only the button that opens the releases page: no network permission.
 
 ## Consequences
-- The desktop build grows its first network code path, bounded to one address and one setting; the threat model's network section and the CSP discussion must be updated when this is accepted (Rust-side HTTP does not pass the web view's CSP).
+- The desktop app now contacts GitHub at every start unless turned off. GitHub sees the computer's address and the time; nothing about the user or the vault is sent.
+- The system's proxy applies to this request, unlike the icon fetch: the address is fixed, so there is nothing to guard.
 - Android's posture is unchanged: no network permission in release builds.
-- Follow-up if the Play Store ever ships the app: re-check whether an in-app Android check is wanted at all, since the store updates installs.
+- If the Play Store ever ships the app, re-check whether an in-app Android check is wanted at all.

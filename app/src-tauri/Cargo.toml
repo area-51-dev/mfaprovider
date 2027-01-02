@@ -12,10 +12,12 @@ name = "app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.7.4", features = [] }
+tauri-build = { version = "3.0.0-alpha.5", features = [] }
 
 [dependencies]
-tauri = { version = "2.12.5", features = [] }
+tauri = { version = "3.0.0-alpha.7", features = ["gtk3"] }
+# Tauri 3 takes the webview runtime as a dependency of the app.
+tauri-runtime-wry = "3.0.0-alpha.7"
 mfa-core = { path = "../../core/mfa-core", version = "0.0.0" }
 mfa-formats = { path = "../../core/mfa-formats", version = "0.0.0" }
 mfa-storage = { path = "../../core/mfa-storage", version = "0.0.0" }
@@ -27,12 +29,14 @@ getrandom = "0.4.3"
 base64 = "0.23.1"
 sha2 = "0.11"
 zeroize = "1.9.2"
-tauri-plugin-opener = "2.7.3"
 
 # The sync file is chosen in a dialog the Rust side owns (ADR-0026).
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 rfd = "0.18"
-# The opt-in favicon fetch (ADR-0057) is desktop-only; phones carry no INTERNET permission.
+# Opens the project's own pages in the system's browser; a phone does it through a Kotlin plugin.
+open = { version = "5", features = ["shellexecute-on-windows"] }
+# The favicon fetch (ADR-0057) and the update check (ADR-0056) are desktop-only; phones carry
+# no INTERNET permission.
 # rustls keeps the fetch off the system TLS stack; no system proxy, so the address pinning
 # holds. Tauri's own reqwest is mobile-only.
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }

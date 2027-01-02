@@ -531,15 +531,15 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
     }
 
     /// # Errors
-    /// As [`VaultData::put_entry_in_folder`], plus those of [`VaultSession::edit`].
+    /// As [`VaultData::refile_entry`], plus those of [`VaultSession::edit`].
     pub fn put_entry_in_folder(
         &mut self,
         id: EntryId,
         folder: Option<EntryId>,
     ) -> Result<(), SessionError> {
         let now = self.clock.unix_ms();
-        self.try_edit(|data| {
-            data.put_entry_in_folder(id, folder, now)?;
+        self.try_edit_drawing(|data, rng| {
+            let id = data.refile_entry(id, folder, now, rng)?;
             let label = data.account_label(id);
             let text = match folder {
                 Some(folder) => {
@@ -556,7 +556,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
     }
 
     /// # Errors
-    /// As [`VaultData::move_entry`], plus those of [`VaultSession::edit`].
+    /// As [`VaultData::refile_entry`], plus those of [`VaultSession::edit`].
     pub fn move_entry(&mut self, id: EntryId, position: usize) -> Result<(), SessionError> {
         self.try_edit(|data| data.move_entry(id, position))
     }
@@ -677,6 +677,9 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
     /// everything is encrypted again, so an older copy and its password open nothing written
     /// from now on (ADR-0027). Wraps of the old key stop working.
     ///
+    /// Returns whether old copies of the vault, which still open with the old password, could
+    /// not be deleted. The password is changed either way.
+    ///
     /// # Errors
     /// [`SessionError::Locked`]; [`SessionError::WeakPassword`];
     /// [`VaultError::UnwrapFailed`] if `current` is wrong (nothing is written); key derivation or storage errors.
@@ -685,7 +688,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         current: &str,
         new: &str,
         kdf: KdfParams,
-    ) -> Result<(), SessionError> {
+    ) -> Result<bool, SessionError> {
         self.enforce_idle_timeout();
         let now = self.clock.unix_ms();
         let unlocked = self.unlocked.as_mut().ok_or(SessionError::Locked)?;
@@ -700,8 +703,7 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         self.storage.write(&rekeyed)?;
         unlocked.vault = vault;
         unlocked.dirty = false;
-        self.storage.discard_copies()?;
-        Ok(())
+        Ok(self.storage.discard_copies().is_err())
     }
 
     /// Before the first save of a vault that was read in an older format, the old file is kept
@@ -811,6 +813,18 @@ mod tests {
         let (mut session, storage, _) = created(LockPolicy::default());
         session.edit(|data| data.updated_at += 1).unwrap();
         assert_eq!(storage.copies(), vec![]);
+    }
+
+    #[test]
+    fn a_password_change_that_was_written_succeeds_even_if_old_copies_stay() {
+        let (mut session, storage, _clock) = created(LockPolicy::default());
+        storage.stick_copies();
+
+        let left = session.change_password(PASSWORD, "a much longer new password 123", kdf());
+
+        assert!(left.unwrap());
+        session.lock();
+        session.unlock("a much longer new password 123").unwrap();
     }
 
     #[test]

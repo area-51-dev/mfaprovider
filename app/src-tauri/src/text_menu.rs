@@ -17,6 +17,9 @@ const EDITING_ITEMS: [&str; 8] = [
 #[cfg(windows)]
 pub fn limit_to_editing(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     window.with_webview(|webview| {
+        let Some(webview) = webview.downcast_ref::<tauri_runtime_wry::Webview>() else {
+            return;
+        };
         if let Err(error) = native::filter_menus(&webview.controller()) {
             eprintln!("could not limit the text box menu: {error}");
         }

@@ -21,3 +21,4 @@ pub mod sync_file;
 pub mod sync_service;
 #[cfg(test)]
 mod sync_service_tests;
+mod updates;

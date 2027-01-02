@@ -24,6 +24,7 @@ import { EntryRow } from "./EntryRow";
 import { allTags, filterEntries, filterFolders } from "./filter";
 import { type Doomed, LookAlikesNotice } from "./LookAlikesNotice";
 import { SelectionBar } from "./SelectionBar";
+import { useMoveConfirmation } from "@/features/sync/useMoveConfirmation";
 import { useEntries } from "./useEntries";
 
 function copyWithConfiguredDelay(text: string): Promise<void> {
@@ -66,7 +67,7 @@ export function EntryList({
   };
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const ownFolder = useState<string | null>(null);
   const [openId, setOpenId] = openFolder ?? ownFolder;
   /** The ids chosen so far; `null` when not selecting. */
@@ -99,6 +100,12 @@ export function EntryList({
   const { hideCodes, twoColumns } = loadSettings();
   const searching = query.trim() !== "" || tag !== null;
 
+  // The list is reloaded every second; the lookup runs again only when something it reads changed.
+  const contents = JSON.stringify([
+    entries?.map((entry) => [entry.id, entry.updated_at_ms, entry.folder_id]),
+    folders.map((folder) => [folder.id, folder.name]),
+  ]);
+
   // One lookup feeds the marks on the cards and the warning, so the two can never disagree.
   useEffect(() => {
     let current = true;
@@ -125,23 +132,40 @@ export function EntryList({
     return () => {
       current = false;
     };
-  }, [api, entries, folders]);
+  }, [api, contents]);
+
+  const { confirmMove, moveDialog } = useMoveConfirmation();
 
   async function run(action: () => Promise<unknown>, success?: string) {
     try {
-      await action();
-      setNotice(success ?? null);
+      if ((await action()) === false) {
+        return;
+      }
+      setNotice(success === undefined ? null : { tone: "success", text: success });
       await reload();
     } catch (failure) {
-      setNotice(describeError(failure));
+      setNotice({ tone: "error", text: describeError(failure) });
     }
+  }
+
+  /** Moves accounts one by one, after asking if any of them would change sync. */
+  function move(entryIds: string[], folderId: string | null, success?: string, after?: () => void) {
+    void run(async () => {
+      if (!(await confirmMove(entryIds, folderId))) {
+        return false;
+      }
+      for (const entryId of entryIds) {
+        await api.putEntryInFolder(entryId, folderId);
+      }
+      after?.();
+    }, success);
   }
 
   const { drag, gripFor } = useEntryDrag(
     (entryId, folderId) => {
       const dropped = entries?.find((entry) => entry.id === entryId);
       if (dropped && dropped.folder_id !== folderId) {
-        void run(() => api.putEntryInFolder(entryId, folderId));
+        move([entryId], folderId);
       }
     },
     (entryId, otherId) => {
@@ -219,12 +243,12 @@ export function EntryList({
       (entry) => selection?.has(entry.id) && entry.folder_id !== folderId,
     );
     const target = folderId === null ? "no folder" : (folderNames.get(folderId) ?? "the folder");
-    void run(async () => {
-      for (const entry of moving) {
-        await api.putEntryInFolder(entry.id, folderId);
-      }
-      setSelection(null);
-    }, `Moved ${moving.length} ${moving.length === 1 ? "account" : "accounts"} to ${target}.`);
+    move(
+      moving.map((entry) => entry.id),
+      folderId,
+      `Moved ${moving.length} ${moving.length === 1 ? "account" : "accounts"} to ${target}.`,
+      () => setSelection(null),
+    );
   };
 
   function deleteLookAlikes({ accounts, folders: doomed }: Doomed) {
@@ -270,11 +294,7 @@ export function EntryList({
           onMoveOut={
             folderOf(entry) === undefined
               ? undefined
-              : () =>
-                  void run(
-                    () => api.putEntryInFolder(entry.id, null),
-                    `Moved out of ${folderOf(entry)}.`,
-                  )
+              : () => move([entry.id], null, `Moved out of ${folderOf(entry)}.`)
           }
           onCopy={(code) => void run(() => copy(code), "Code copied. It will be cleared shortly.")}
           onNextCode={() => void run(() => api.advanceCounter(entry.id))}
@@ -352,7 +372,8 @@ export function EntryList({
           Could not check the list for duplicates: {doublesError}
         </Notice>
       )}
-      <div className="min-h-7">{notice && <Notice tone="success" compact>{notice}</Notice>}</div>
+      {moveDialog}
+      <div className="min-h-7">{notice && <Notice tone={notice.tone} compact>{notice.text}</Notice>}</div>
       {!searching && open !== null && (
         <div
           {...{ [DROP_ATTRIBUTE]: "" }}

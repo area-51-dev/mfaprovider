@@ -6,6 +6,7 @@ mod export_dialog;
 pub mod ipc;
 #[cfg(any(target_os = "android", test))]
 mod keystore;
+mod links;
 pub mod platform;
 mod sync_dialog;
 #[cfg(any(windows, test))]
@@ -96,12 +97,13 @@ fn document_access(_app: &tauri::App) -> Box<dyn DocumentAccess> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    let builder = tauri::Builder::default().runtime(tauri_runtime_wry::Wry::default());
     #[cfg(target_os = "android")]
     let builder = builder
         .plugin(keystore::init())
         .plugin(documents::init())
-        .plugin(device_code::init());
+        .plugin(device_code::init())
+        .plugin(links::init());
     builder
         .on_window_event(lock_when_minimized)
         .setup(|app| {
@@ -146,8 +148,11 @@ pub fn run() {
             commands::fetch_favicon,
             commands::favicon_fetch_available,
             commands::app_version,
+            commands::third_party_notices,
             commands::device_code,
             commands::open_project_page,
+            commands::open_releases_page,
+            commands::check_for_update,
             commands::list_folders,
             commands::add_folder,
             commands::edit_folder,
@@ -159,6 +164,7 @@ pub fn run() {
             commands::merge_folders,
             commands::place_folder,
             commands::put_entry_in_folder,
+            commands::sync_moves,
             commands::move_entry,
             commands::move_folder,
             commands::advance_counter,

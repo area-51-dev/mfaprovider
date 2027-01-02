@@ -8,6 +8,9 @@ use windows_core::Interface;
 
 pub fn disable(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     window.with_webview(|webview| {
+        let Some(webview) = webview.downcast_ref::<tauri_runtime_wry::Webview>() else {
+            return;
+        };
         if let Err(error) = turn_off(&webview.controller()) {
             eprintln!("could not turn off the browser shortcuts: {error}");
         }

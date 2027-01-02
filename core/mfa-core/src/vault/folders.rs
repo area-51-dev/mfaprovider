@@ -206,13 +206,21 @@ impl VaultData {
     }
 
     /// Deletes a folder and leaves a deletion marker. **Never deletes an account:** what was in
-    /// the folder moves to the folder's own parent, or out of all folders.
+    /// the folder moves to the folder's own parent, or out of all folders. It stays in the sync
+    /// target the folder was kept in (ADR-0059).
     ///
     /// # Errors
     /// [`EntryError::NoFolder`].
     pub fn delete_folder(&mut self, id: EntryId, now_ms: i64) -> Result<(), EntryError> {
         let position = self.folder_position(id)?;
         let parent = self.folders.remove(position).parent;
+        if let Some(placement) = self.placements.remove(&id).filter(|_| parent.is_none()) {
+            let entries = self.entries.iter().filter(|e| e.folder == Some(id));
+            let folders = self.folders.iter().filter(|f| f.parent == Some(id));
+            let freed: Vec<EntryId> = entries.map(|e| e.id).chain(folders.map(|f| f.id)).collect();
+            self.placements
+                .extend(freed.into_iter().map(|freed| (freed, placement)));
+        }
         for entry in self
             .entries
             .iter_mut()

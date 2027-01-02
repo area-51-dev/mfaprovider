@@ -110,8 +110,8 @@ fn next_url(from: &Url, response: &mut reqwest::Response) -> Result<Url, IpcErro
 }
 
 /// Resolves the host here, keeps only the public answers and pins them into the client, so
-/// the request cannot be pointed anywhere else later. No system proxy is configured, so the
-/// pinning holds for the whole connection.
+/// the request cannot be pointed anywhere else later. Proxies are turned off, since a proxy
+/// would resolve the name itself and the pinning would not hold.
 #[cfg(desktop)]
 async fn get_pinned(url: &Url) -> Result<reqwest::Response, IpcError> {
     let host = url
@@ -123,6 +123,7 @@ async fn get_pinned(url: &Url) -> Result<reqwest::Response, IpcError> {
     let addrs = resolve_public(host, port).await?;
     let client = reqwest::Client::builder()
         .resolve_to_addrs(host, &addrs)
+        .no_proxy()
         .timeout(TOTAL_TIMEOUT)
         .connect_timeout(CONNECT_TIMEOUT)
         .user_agent(USER_AGENT)

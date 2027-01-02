@@ -600,3 +600,160 @@ impl Device {
             .collect()
     }
 }
+
+impl Setup {
+    /// A folder kept in the work target, holding one account.
+    fn work_folder_with(&mut self, name: &str) -> EntryId {
+        let folder = self.device.make_folder("Job");
+        self.device
+            .session
+            .place_folder(folder, Placement::Target(self.work))
+            .unwrap();
+        let folder = self
+            .device
+            .session
+            .data()
+            .unwrap()
+            .folders
+            .last()
+            .unwrap()
+            .id;
+        self.device.add_in(name, folder);
+        folder
+    }
+
+    fn move_account(&mut self, name: &str, folder: Option<EntryId>) {
+        self.sync_both();
+        self.clock.advance_secs(1);
+        let id = self.device.id_of(name);
+        self.device.session.put_entry_in_folder(id, folder).unwrap();
+        self.sync_both();
+    }
+
+    fn assert_files(&mut self, private: &[&str], work: &[&str]) {
+        let (private_target, work_target) = (self.private, self.work);
+        let in_private = self.device.accounts_in(private_target, &self.private_file);
+        let in_work = self.device.accounts_in(work_target, &self.work_file);
+        assert_eq!(in_private, private, "private file");
+        assert_eq!(in_work, work, "work file");
+    }
+}
+
+fn kept_here(s: &mut Setup) -> EntryId {
+    let folder = s.device.make_folder("Here");
+    s.device
+        .session
+        .place_folder(folder, Placement::Local)
+        .unwrap();
+    s.device.session.data().unwrap().folders.last().unwrap().id
+}
+
+#[test]
+fn an_account_moved_into_a_folder_of_another_target_leaves_the_old_file() {
+    let mut s = setup();
+    let job = s.work_folder_with("job-code");
+    s.device.add("mover");
+    let old = s.device.id_of("mover");
+
+    s.move_account("mover", Some(job));
+
+    s.assert_files(&[], &["job-code", "mover"]);
+    let data = s.device.session.data().unwrap();
+    assert!(data.tombstones.iter().any(|t| t.id == old));
+}
+
+#[test]
+fn an_account_moved_into_a_device_only_folder_leaves_its_file() {
+    let mut s = setup();
+    let here = kept_here(&mut s);
+    s.device.add("mover");
+
+    s.move_account("mover", Some(here));
+
+    s.assert_files(&[], &[]);
+    assert_eq!(s.device.names(), ["mover"]);
+}
+
+#[test]
+fn an_account_with_a_place_of_its_own_follows_the_folder_it_is_moved_into() {
+    let mut s = setup();
+    let here = kept_here(&mut s);
+    s.device.add("pinned");
+    s.device.session.set_default_sync(s.work).unwrap();
+
+    s.move_account("pinned", Some(here));
+
+    s.assert_files(&[], &[]);
+}
+
+#[test]
+fn an_account_moved_within_one_target_keeps_its_id() {
+    let mut s = setup();
+    let folder = s.device.make_folder("Mine");
+    s.device.add("mover");
+    let old = s.device.id_of("mover");
+
+    s.move_account("mover", Some(folder));
+
+    assert_eq!(s.device.id_of("mover"), old);
+    s.assert_files(&["mover"], &[]);
+}
+
+#[test]
+fn an_account_already_outside_folders_stays_where_it_is_kept() {
+    let mut s = setup();
+    s.device.add("pinned");
+    s.device.session.set_default_sync(s.work).unwrap();
+
+    s.move_account("pinned", None);
+
+    s.assert_files(&["pinned"], &[]);
+}
+
+#[test]
+fn deleting_a_device_only_folder_publishes_nothing() {
+    let mut s = setup();
+    let here = kept_here(&mut s);
+    s.device.add_in("hidden", here);
+
+    s.device.session.delete_folder(here).unwrap();
+    s.sync_both();
+
+    s.assert_files(&[], &[]);
+    assert_eq!(s.device.names(), ["hidden"]);
+}
+
+#[test]
+fn deleting_a_folder_keeps_its_contents_in_its_target() {
+    let mut s = setup();
+    let job = s.work_folder_with("job-code");
+    s.sync_both();
+    s.clock.advance_secs(1);
+
+    s.device.session.delete_folder(job).unwrap();
+    s.sync_both();
+
+    s.assert_files(&[], &["job-code"]);
+}
+
+#[test]
+fn another_device_keeps_what_leaves_a_folder_in_the_target_it_came_from() {
+    let mut s = setup();
+    let job = s.work_folder_with("job-code");
+    s.sync_both();
+    let mut colleague = device(2, &s.clock);
+    colleague.turn_on_more("Own", "own/vault.mfasync");
+    let own = colleague.session.only();
+    colleague.join_with(&mut s.work_file, &s.work_secret, WORK);
+    let work_there = colleague.session.data().unwrap().syncs[1].sync_id;
+
+    s.clock.advance_secs(1);
+    s.device.session.delete_folder(job).unwrap();
+    s.sync_both();
+    colleague.sync_target(work_there, &mut s.work_file);
+
+    let data = colleague.session.data().unwrap();
+    assert_eq!(data.target_of_entry(&data.entries[0]), Some(work_there));
+    assert_ne!(data.default_target(), Some(work_there));
+    assert_eq!(data.default_target(), Some(own));
+}

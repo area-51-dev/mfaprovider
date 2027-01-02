@@ -6,7 +6,8 @@ import { useBack } from "@/lib/use-back";
 import type { DraftView } from "@/ipc/client";
 
 import { EntryForm } from "./EntryForm";
-import { CameraStep, useHasCamera } from "./CameraStep";
+import { useHasCamera } from "./camera";
+import { CameraStep } from "./CameraStep";
 import { ImageStep } from "./ImageStep";
 import { LinkStep } from "./LinkStep";
 

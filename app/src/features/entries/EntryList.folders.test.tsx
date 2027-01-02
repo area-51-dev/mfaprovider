@@ -212,8 +212,9 @@ describe("dragging an account", () => {
   });
 });
 
+const choose = (name: string) => userEvent.click(screen.getByRole("menuitem", { name }));
+
 describe("moving accounts without dragging", () => {
-  const choose = (name: string) => userEvent.click(screen.getByRole("menuitem", { name }));
 
   it("moves an account out of its folder from its menu", async () => {
     const { api, user } = open();
@@ -276,6 +277,9 @@ describe("moving accounts without dragging", () => {
     expect(screen.queryByText(/^Moved /)).not.toBeInTheDocument();
     expect(screen.getByRole("toolbar")).toBeInTheDocument();
     expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.querySelector('[data-tone="error"]')).toBeInTheDocument(),
+    );
   });
 
   it("ends selection with Cancel and has no move option without a selection", async () => {
@@ -521,5 +525,53 @@ describe("marking duplicates on the cards", () => {
 
     expect(screen.queryByText(/Showing 2 accounts/)).not.toBeInTheDocument();
     expect(await screen.findByText("GitHub · alice")).toBeInTheDocument();
+  });
+});
+
+describe("a move that changes where an account syncs", () => {
+  const leaving = [{ account: "Bank · alice", from: "Private", to: null }];
+
+  async function moveBank() {
+    const { api, user } = open({ syncMoves: vi.fn().mockResolvedValue(leaving) });
+    fireEvent.contextMenu(await screen.findByText("Bank · alice"));
+    await choose("Select");
+    await user.selectOptions(screen.getByLabelText("Move selected to"), "f2");
+    expect(await screen.findByText(/from sync Private to this device only/)).toBeInTheDocument();
+    return { api, user };
+  }
+
+  it("is made only after the user agrees", async () => {
+    const { api, user } = await moveBank();
+    expect(api.putEntryInFolder).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Move" }));
+
+    await waitFor(() => expect(api.putEntryInFolder).toHaveBeenCalledWith("3", "f2"));
+  });
+
+  it("is not made when the user cancels, and the selection stays", async () => {
+    const { api, user } = await moveBank();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(api.putEntryInFolder).not.toHaveBeenCalled();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+  });
+});
+
+describe("the lookup for doubles", () => {
+  it("is not started again by a reload that changed nothing", async () => {
+    const { api, user } = open();
+    await screen.findByText("Bank · alice");
+    await waitFor(() => expect(api.lookAlikes).toHaveBeenCalled());
+    const asked = vi.mocked(api.lookAlikes).mock.calls.length;
+    const listed = vi.mocked(api.listEntries).mock.calls.length;
+
+    await waitFor(() => expect(vi.mocked(api.listEntries).mock.calls.length).toBeGreaterThan(listed), {
+      timeout: 3_000,
+    });
+    await user.click(document.body);
+
+    expect(api.lookAlikes).toHaveBeenCalledTimes(asked);
   });
 });

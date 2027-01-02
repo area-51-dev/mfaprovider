@@ -539,6 +539,24 @@ describe("sync turned on", () => {
     expect(screen.queryByText(SECRET)).not.toBeInTheDocument();
   });
 
+  it("hides the sync secret after a minute although the screen keeps refreshing", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const syncRevealSecret = vi
+      .fn()
+      .mockResolvedValue({ sync_secret_text: SECRET, qr_svg: null });
+    open({ syncStatus: vi.fn().mockImplementation(async () => structuredClone(ON)), syncRevealSecret });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await choose(user, "Sync", "Show sync secret…");
+    await user.type(screen.getByLabelText("Device password"), "device pw{enter}");
+    await screen.findByLabelText("Sync secret");
+
+    for (let passed = 0; passed < SECRET_VISIBLE_MS; passed += 5_000) {
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+    }
+
+    expect(screen.queryByText(SECRET)).not.toBeInTheDocument();
+  });
+
   describe("changing the sync password", () => {
     const NEW_PASSPHRASE = "a brand new sync passphrase";
 
