@@ -9,7 +9,7 @@ use crate::vault::entries::{EntryChanges, NewEntry};
 use crate::vault::error::VaultError;
 use crate::vault::session::LockPolicy;
 use crate::vault::storage::MemoryStorage;
-use crate::vault::test_support::{CountingRng, FakeClock};
+use crate::vault::test_support::{fresh_password, CountingRng, FakeClock};
 
 const SYNC_PASSWORD: &str = "a long sync passphrase";
 const HERE: &str = "cloud/vault.mfasync";
@@ -148,7 +148,7 @@ fn device(number: u8, clock: &FakeClock) -> Device {
         CountingRng(number.wrapping_mul(61)),
         policy,
     );
-    let password = format!("device password {number}");
+    let password = fresh_password();
     session.create(&password, kdf()).unwrap();
     Device {
         session,

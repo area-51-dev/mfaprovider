@@ -40,6 +40,10 @@ No open Dependabot alert or `check.sh` warning that we can remove ourselves.
 - 2027-01-02: Tauri 3 alpha (ADR-0060), opener plugin replaced, ignore list empty, 11 lint and 2 build warnings
   fixed. Left: 17 `cargo deny` duplicate-version warnings (upstream), Gradle/Kotlin deprecation
   warnings in the Android build (from Tauri and the Android plugin), CI on Linux not run.
+- 2027-01-02: PR 22: all CI jobs green, Linux included. The CodeQL check is red: 3 new alerts
+  (literal passwords in tests). The review missed that main already has 162 open code scanning
+  alerts: 158 literals in test code, 3 literals in shipped code that protect nothing (rng.rs
+  buffer, kdf.rs benchmark) and 1 logging alert on a test's count. Waiting for the user.
 
 ## Next step
 Push when the user says so; watch CI, above all the Linux jobs; then the alerts close.

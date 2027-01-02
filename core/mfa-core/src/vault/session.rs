@@ -751,7 +751,7 @@ fn check_strength(password: &str) -> Result<(), SessionError> {
 mod tests {
     use super::super::model::Extra;
     use super::super::storage::MemoryStorage;
-    use super::super::test_support::{entry, id, CountingRng, FakeClock};
+    use super::super::test_support::{entry, fresh_password, id, CountingRng, FakeClock};
     use super::*;
 
     type TestSession = VaultSession<MemoryStorage, FakeClock, CountingRng>;
@@ -819,12 +819,13 @@ mod tests {
     fn a_password_change_that_was_written_succeeds_even_if_old_copies_stay() {
         let (mut session, storage, _clock) = created(LockPolicy::default());
         storage.stick_copies();
+        let new_password = fresh_password();
 
-        let left = session.change_password(PASSWORD, "a much longer new password 123", kdf());
+        let left = session.change_password(PASSWORD, &new_password, kdf());
 
         assert!(left.unwrap());
         session.lock();
-        session.unlock("a much longer new password 123").unwrap();
+        session.unlock(&new_password).unwrap();
     }
 
     #[test]

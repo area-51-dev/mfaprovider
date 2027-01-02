@@ -1,8 +1,18 @@
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
+use std::time::Instant;
+
 use ciborium::Value;
 
 use super::model::{Entry, EntryId, Extra, Folder, Tombstone, VaultData};
 use crate::otp::Params;
 use crate::secret::Secret;
+
+/// A strong password made while the test runs, new at every call, so that the source holds none.
+pub(crate) fn fresh_password() -> String {
+    let random = || RandomState::new().hash_one(Instant::now());
+    format!("{:016x}-{:016x}", random(), random())
+}
 
 pub(crate) fn id(last: u8) -> EntryId {
     let mut bytes = [0xa0_u8; 16];
