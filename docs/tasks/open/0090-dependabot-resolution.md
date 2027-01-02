@@ -26,9 +26,9 @@ Findings so far:
 - [x] Run scripts/check.sh, commit, push, report CI.
 
 ## Next step
-Done pending the final CI runs on 220c325/d5bf59d. The one Dependabot proposal NOT applied is
-windows-core #1 (proven unfixable as a lone bump; rationale in the threat model). getrandom #4
-remains an open PR awaiting the user's merge decision (auto mode blocks unrequested merges).
+Done pending the final CI run on ebf0b2c. getrandom 0.4.4 was applied directly on main (ebf0b2c)
+and PR #4 closed as superseded — no open Dependabot PRs remain. The one proposal NOT applied is
+windows-core #1 (proven unfixable as a lone bump; rationale recorded in docs/threat-model.md).
 
 ## Progress
 - 2027-01-02: task created; inventory started.
