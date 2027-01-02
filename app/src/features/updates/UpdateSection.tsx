@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useApi } from "@/ipc/api-context";
 import { describeError } from "@/ipc/error-message";
+import type { NewerView } from "@/ipc/generated/NewerView";
 import { isDesktop } from "@/lib/platform";
+
+import { UpdateDialog } from "./UpdateDialog";
 
 /** The update settings: a check at every start on a computer, the downloads page everywhere. */
 export function UpdateSection({
@@ -16,6 +19,18 @@ export function UpdateSection({
 }) {
   const api = useApi();
   const [answer, setAnswer] = useState<string | null>(null);
+  const [found, setFound] = useState<NewerView | null>(null);
+  const [fromPlay, setFromPlay] = useState(false);
+
+  useEffect(() => {
+    // A computer learns nothing from this and would ask GitHub just by opening the settings.
+    if (!isDesktop()) {
+      api.checkForUpdate().then(
+        (update) => setFromPlay(update.from_play),
+        () => undefined,
+      );
+    }
+  }, [api]);
 
   async function run(action: () => Promise<string | null>) {
     setAnswer(null);
@@ -28,7 +43,8 @@ export function UpdateSection({
 
   const check = async () => {
     const { newer } = await api.checkForUpdate();
-    return newer === null ? "You have the newest version." : `Version ${newer} is available.`;
+    setFound(newer);
+    return newer === null ? "You have the newest version." : `Version ${newer.version} is available.`;
   };
 
   return (
@@ -46,7 +62,7 @@ export function UpdateSection({
           </div>
           <p className="text-sm text-muted-foreground">
             Asks GitHub for the list of releases and sends nothing about you or your accounts.
-            Nothing is downloaded by itself.
+            Nothing is downloaded unless you agree.
           </p>
         </>
       )}
@@ -60,7 +76,7 @@ export function UpdateSection({
           variant="outline"
           onClick={() => void run(() => api.openReleasesPage().then(() => null))}
         >
-          Open downloads page
+          {fromPlay ? "Update in Google Play" : "Open downloads page"}
         </Button>
       </div>
       {answer && (
@@ -68,6 +84,7 @@ export function UpdateSection({
           {answer}
         </p>
       )}
+      {found && <UpdateDialog newer={found} onClose={() => setFound(null)} />}
     </div>
   );
 }

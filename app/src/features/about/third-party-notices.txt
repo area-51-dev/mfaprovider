@@ -19,6 +19,7 @@ atomic-waker 1.1.2 (cargo) - Apache-2.0 OR MIT
 aws-lc-rs 1.20.0 (cargo) - ISC AND (Apache-2.0 OR ISC)
 aws-lc-sys 0.48.0 (cargo) - ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)
 base64 0.21.7 (cargo) - MIT OR Apache-2.0
+base64 0.22.1 (cargo) - MIT OR Apache-2.0
 base64 0.23.1 (cargo) - MIT OR Apache-2.0
 base64ct 1.8.3 (cargo) - Apache-2.0 OR MIT
 bit-set 0.11.1 (cargo) - Apache-2.0 OR MIT
@@ -99,6 +100,7 @@ fancy-regex 0.20.2 (cargo) - MIT
 fastrand 2.5.0 (cargo) - Apache-2.0 OR MIT
 fdeflate 0.3.7 (cargo) - MIT OR Apache-2.0
 field-offset 0.3.8 (cargo) - MIT OR Apache-2.0
+filetime 0.2.30 (cargo) - MIT/Apache-2.0
 flate2 1.1.11 (cargo) - MIT OR Apache-2.0
 fnv 1.0.7 (cargo) - Apache-2.0 / MIT
 foldhash 0.2.0 (cargo) - Zlib
@@ -194,6 +196,7 @@ markup5ever 0.40.0 (cargo) - MIT OR Apache-2.0
 memchr 2.8.3 (cargo) - Unlicense OR MIT
 memoffset 0.9.1 (cargo) - MIT
 mime 0.3.18 (cargo) - MIT OR Apache-2.0
+minisign-verify 0.3.2 (cargo) - MIT
 miniz_oxide 0.8.9 (cargo) - MIT OR Zlib OR Apache-2.0
 miniz_oxide 0.9.1 (cargo) - MIT OR Zlib OR Apache-2.0
 mio 1.2.5 (cargo) - MIT
@@ -221,6 +224,7 @@ objc2-exception-helper 0.1.1 (cargo) - Zlib OR Apache-2.0 OR MIT
 objc2-foundation 0.3.2 (cargo) - MIT
 objc2-io-surface 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT
 objc2-javascript-core 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT
+objc2-osa-kit 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT
 objc2-quartz-core 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT
 objc2-security 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT
 objc2-ui-kit 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT
@@ -231,6 +235,7 @@ once_cell 1.21.4 (cargo) - MIT OR Apache-2.0
 open 5.4.5 (cargo) - MIT
 openssl-probe 0.2.2 (cargo) - MIT OR Apache-2.0
 option-ext 0.2.0 (cargo) - MPL-2.0
+osakit 0.3.1 (cargo) - MIT OR Apache-2.0
 pango 0.22.9 (cargo) - MIT
 pango-sys 0.22.11 (cargo) - MIT
 parking 2.2.1 (cargo) - Apache-2.0 OR MIT
@@ -331,12 +336,15 @@ sync_wrapper 1.0.2 (cargo) - Apache-2.0
 synstructure 0.14.0 (cargo) - MIT
 tao 0.38.1 (cargo) - Apache-2.0
 tao-macros 0.1.4 (cargo) - MIT OR Apache-2.0
+tar 0.4.47 (cargo) - MIT OR Apache-2.0
 tauri 3.0.0-alpha.7 (cargo) - Apache-2.0 OR MIT
 tauri-codegen 3.0.0-alpha.5 (cargo) - Apache-2.0 OR MIT
 tauri-macros 3.0.0-alpha.5 (cargo) - Apache-2.0 OR MIT
+tauri-plugin-updater 3.0.0-alpha.3 (cargo) - Apache-2.0 OR MIT
 tauri-runtime 3.0.0-alpha.6 (cargo) - Apache-2.0 OR MIT
 tauri-runtime-wry 3.0.0-alpha.7 (cargo) - Apache-2.0 OR MIT
 tauri-utils 3.0.0-alpha.5 (cargo) - Apache-2.0 OR MIT
+tempfile 3.27.0 (cargo) - MIT OR Apache-2.0
 tendril 0.5.1 (cargo) - MIT OR Apache-2.0
 termcolor 1.4.1 (cargo) - Unlicense OR MIT
 thiserror 1.0.69 (cargo) - MIT OR Apache-2.0
@@ -447,6 +455,7 @@ writeable 0.6.4 (cargo) - Unicode-3.0
 wry 0.58.3 (cargo) - Apache-2.0 OR MIT
 x11 2.21.0 (cargo) - MIT
 x11-dl 2.21.0 (cargo) - MIT
+xattr 1.7.0 (cargo) - MIT OR Apache-2.0
 yoke 0.8.4 (cargo) - Unicode-3.0
 yoke-derive 0.8.4 (cargo) - Unicode-3.0
 zerocopy 0.8.64 (cargo) - BSD-2-Clause OR Apache-2.0 OR MIT
@@ -1098,7 +1107,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------
 
-Applies to: anyhow 1.0.104, constant_time_eq 0.6.1, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.11, itoa 1.0.19, libc 0.2.191, num_enum 0.7.7, num_enum_derive 0.7.7, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.3, rustversion 1.0.23, semver 1.0.28, serde 1.0.230, serde-untagged 0.1.9, serde_core 1.0.230, serde_derive 1.0.230, serde_derive_internals 0.30.0, serde_json 1.0.157, serde_repr 0.1.21, syn 2.0.119, syn 3.0.10, thiserror 1.0.69, thiserror 2.0.24, thiserror-impl 1.0.69, thiserror-impl 2.0.24, typed-path 0.13.0, typeid 1.0.3, unicode-ident 1.0.27, wasm-streams 0.5.0
+Applies to: anyhow 1.0.104, constant_time_eq 0.6.1, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.11, itoa 1.0.19, libc 0.2.191, num_enum 0.7.7, num_enum_derive 0.7.7, osakit 0.3.1, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.3, rustversion 1.0.23, semver 1.0.28, serde 1.0.230, serde-untagged 0.1.9, serde_core 1.0.230, serde_derive 1.0.230, serde_derive_internals 0.30.0, serde_json 1.0.157, serde_repr 0.1.21, syn 2.0.119, syn 3.0.10, thiserror 1.0.69, thiserror 2.0.24, thiserror-impl 1.0.69, thiserror-impl 2.0.24, typed-path 0.13.0, typeid 1.0.3, unicode-ident 1.0.27, wasm-streams 0.5.0
 
 Apache License
                         Version 2.0, January 2004
@@ -1309,7 +1318,7 @@ DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------
 
-Applies to: async-channel 2.5.0, atomic-waker 1.1.2, base64 0.21.7, base64 0.23.1, bitflags 2.13.2, bumpalo 3.20.4, camino 1.2.6, cfg-if 1.0.5, concurrent-queue 2.5.0, core-foundation 0.10.1, core-foundation-sys 0.8.7, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, displaydoc 0.2.7, either 1.19.0, equivalent 1.0.3, errno 0.3.15, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, flate2 1.1.11, fnv 1.0.7, form_urlencoded 1.2.3, glob 0.3.4, hashbrown 0.17.1, heck 0.5.0, html5ever 0.40.1, httparse 1.10.1, hyper-rustls 0.27.11, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.2, itertools 0.15.0, jni 0.21.1, js-sys 0.3.107, keyboard-types 0.8.3, lazy_static 1.5.1, linux-raw-sys 0.12.1, lock_api 0.4.14, log 0.4.35, markup5ever 0.40.0, mime 0.3.18, muda 0.22.3, once_cell 1.21.4, openssl-probe 0.2.2, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, png 0.18.1, pollster 1.0.3, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11, rustix 1.1.6, rustls 0.23.46, rustls-native-certs 0.8.5, scoped-tls 1.0.1, scopeguard 1.2.0, security-framework 3.7.0, security-framework-sys 2.17.0, serde_with 3.24.0, serde_with_macros 3.24.0, servo_arc 0.5.0, simd_cesu8 1.2.1, smallvec 1.16.5, socket2 0.6.5, stable_deref_trait 1.2.1, string_cache 0.11.0, tao-macros 0.1.4, tendril 0.5.1, tray-icon 0.27.0, unicode-normalization 0.1.26, unicode-segmentation 1.14.0, url 2.5.9, uuid 1.29.2, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wasm-bindgen 0.2.130, wasm-bindgen-futures 0.4.80, wasm-bindgen-macro 0.2.130, wasm-bindgen-macro-support 0.2.130, wasm-bindgen-shared 0.2.130, web-sys 0.3.107, web_atoms 0.3.0, window-vibrancy 0.8.1, wit-bindgen 0.57.1, wry 0.58.3
+Applies to: async-channel 2.5.0, atomic-waker 1.1.2, base64 0.21.7, base64 0.22.1, base64 0.23.1, bitflags 2.13.2, bumpalo 3.20.4, camino 1.2.6, cfg-if 1.0.5, concurrent-queue 2.5.0, core-foundation 0.10.1, core-foundation-sys 0.8.7, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, displaydoc 0.2.7, either 1.19.0, equivalent 1.0.3, errno 0.3.15, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, filetime 0.2.30, flate2 1.1.11, fnv 1.0.7, form_urlencoded 1.2.3, glob 0.3.4, hashbrown 0.17.1, heck 0.5.0, html5ever 0.40.1, httparse 1.10.1, hyper-rustls 0.27.11, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.2, itertools 0.15.0, jni 0.21.1, js-sys 0.3.107, keyboard-types 0.8.3, lazy_static 1.5.1, linux-raw-sys 0.12.1, lock_api 0.4.14, log 0.4.35, markup5ever 0.40.0, mime 0.3.18, muda 0.22.3, once_cell 1.21.4, openssl-probe 0.2.2, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, png 0.18.1, pollster 1.0.3, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11, rustix 1.1.6, rustls 0.23.46, rustls-native-certs 0.8.5, scoped-tls 1.0.1, scopeguard 1.2.0, security-framework 3.7.0, security-framework-sys 2.17.0, serde_with 3.24.0, serde_with_macros 3.24.0, servo_arc 0.5.0, simd_cesu8 1.2.1, smallvec 1.16.5, socket2 0.6.5, stable_deref_trait 1.2.1, string_cache 0.11.0, tao-macros 0.1.4, tar 0.4.47, tempfile 3.27.0, tendril 0.5.1, tray-icon 0.27.0, unicode-normalization 0.1.26, unicode-segmentation 1.14.0, url 2.5.9, uuid 1.29.2, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wasm-bindgen 0.2.130, wasm-bindgen-futures 0.4.80, wasm-bindgen-macro 0.2.130, wasm-bindgen-macro-support 0.2.130, wasm-bindgen-shared 0.2.130, web-sys 0.3.107, web_atoms 0.3.0, window-vibrancy 0.8.1, wit-bindgen 0.57.1, wry 0.58.3, xattr 1.7.0
 
 Apache License
                         Version 2.0, January 2004
@@ -2134,7 +2143,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ----------------------------------------
 
-Applies to: base64 0.21.7
+Applies to: base64 0.21.7, base64 0.22.1
 
 The MIT License (MIT)
 
@@ -3082,7 +3091,7 @@ SOFTWARE.
 
 ----------------------------------------
 
-Applies to: cfg-if 1.0.5, js-sys 0.3.107, openssl-probe 0.2.2, scoped-tls 1.0.1, socket2 0.6.5, wasm-bindgen 0.2.130, wasm-bindgen-futures 0.4.80, wasm-bindgen-macro 0.2.130, wasm-bindgen-macro-support 0.2.130, wasm-bindgen-shared 0.2.130, web-sys 0.3.107
+Applies to: cfg-if 1.0.5, filetime 0.2.30, js-sys 0.3.107, openssl-probe 0.2.2, scoped-tls 1.0.1, socket2 0.6.5, wasm-bindgen 0.2.130, wasm-bindgen-futures 0.4.80, wasm-bindgen-macro 0.2.130, wasm-bindgen-macro-support 0.2.130, wasm-bindgen-shared 0.2.130, web-sys 0.3.107
 
 Copyright (c) 2014 Alex Crichton
 
@@ -6621,7 +6630,7 @@ THE SOFTWARE.
 
 ----------------------------------------
 
-Applies to: fdeflate 0.3.7, field-offset 0.3.8, half 2.7.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-conv 0.2.2, pin-project-lite 0.2.19, raw-window-handle 0.6.2, simdutf8 0.1.5, sync_wrapper 1.0.2, tauri 3.0.0-alpha.7, tauri-codegen 3.0.0-alpha.5, tauri-macros 3.0.0-alpha.5, tauri-runtime 3.0.0-alpha.6, tauri-runtime-wry 3.0.0-alpha.7, tauri-utils 3.0.0-alpha.5, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, @tauri-apps/api 3.0.0-alpha.4
+Applies to: fdeflate 0.3.7, field-offset 0.3.8, half 2.7.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-conv 0.2.2, pin-project-lite 0.2.19, raw-window-handle 0.6.2, simdutf8 0.1.5, sync_wrapper 1.0.2, tauri 3.0.0-alpha.7, tauri-codegen 3.0.0-alpha.5, tauri-macros 3.0.0-alpha.5, tauri-plugin-updater 3.0.0-alpha.3, tauri-runtime 3.0.0-alpha.6, tauri-runtime-wry 3.0.0-alpha.7, tauri-utils 3.0.0-alpha.5, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, @tauri-apps/api 3.0.0-alpha.4
 
 Apache License
                            Version 2.0, January 2004
@@ -9601,6 +9610,74 @@ THE SOFTWARE.
 
 ----------------------------------------
 
+Applies to: minisign-verify 0.3.2
+
+Copyright (c) 2019-2026 Frank Denis
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--
+
+The sha512.rs, sha256.rs and slh_dsa.rs files in the src/crypto folder
+are covered by the license above.
+
+The other files in the src/crypto folder (blake2b.rs, cryptoutil.rs,
+curve25519.rs and ed25519.rs) are derived from the rust-crypto project:
+https://github.com/DaGenix/rust-crypto
+
+Original ISC license follows:
+
+Copyright (c) 2006-2009 Graydon Hoare
+Copyright (c) 2009-2013 Mozilla Foundation
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+----------------------------------------
+
 Applies to: miniz_oxide 0.8.9, miniz_oxide 0.9.1
 
 MIT License
@@ -10270,6 +10347,36 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
   This Source Code Form is "Incompatible With Secondary Licenses", as
   defined by the Mozilla Public License, v. 2.0.
+
+----------------------------------------
+
+Applies to: osakit 0.3.1
+
+Copyright (c) 2024 Marat Dulin
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------
 
@@ -13450,7 +13557,37 @@ Creator: Person: Daniel Thompson-Yvetot
 
 ----------------------------------------
 
-Applies to: tauri 3.0.0-alpha.7, tauri-codegen 3.0.0-alpha.5, tauri-macros 3.0.0-alpha.5, tauri-runtime 3.0.0-alpha.6, tauri-runtime-wry 3.0.0-alpha.7, tauri-utils 3.0.0-alpha.5, @tauri-apps/api 3.0.0-alpha.4
+Applies to: tar 0.4.47
+
+Copyright (c) The tar-rs Project Contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+----------------------------------------
+
+Applies to: tauri 3.0.0-alpha.7, tauri-codegen 3.0.0-alpha.5, tauri-macros 3.0.0-alpha.5, tauri-plugin-updater 3.0.0-alpha.3, tauri-runtime 3.0.0-alpha.6, tauri-runtime-wry 3.0.0-alpha.7, tauri-utils 3.0.0-alpha.5, @tauri-apps/api 3.0.0-alpha.4
 
 MIT License
 
@@ -13473,6 +13610,61 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+----------------------------------------
+
+Applies to: tauri-plugin-updater 3.0.0-alpha.3
+
+SPDXVersion: SPDX-2.1
+DataLicense: CC0-1.0
+PackageName: tauri
+DataFormat: SPDXRef-1
+PackageSupplier: Organization: The Tauri Programme in the Commons Conservancy
+PackageHomePage: https://tauri.app
+PackageLicenseDeclared: Apache-2.0
+PackageLicenseDeclared: MIT
+PackageCopyrightText: 2019-2022, The Tauri Programme in the Commons Conservancy
+PackageSummary: <text>Tauri is a rust project that enables developers to make secure
+and small desktop applications using a web frontend.
+                </text>
+PackageComment: <text>The package includes the following libraries; see
+Relationship information.
+                </text>
+Created: 2019-05-20T09:00:00Z
+PackageDownloadLocation: git://github.com/tauri-apps/tauri
+PackageDownloadLocation: git+https://github.com/tauri-apps/tauri.git
+PackageDownloadLocation: git+ssh://github.com/tauri-apps/tauri.git
+Creator: Person: Daniel Thompson-Yvetot
+
+----------------------------------------
+
+Applies to: tempfile 3.27.0, xattr 1.7.0
+
+Copyright (c) 2015 Steven Allen
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------
 
@@ -16202,6 +16394,7 @@ objc2-exception-helper 0.1.1 (cargo) - Zlib OR Apache-2.0 OR MIT
 objc2-foundation 0.3.2 (cargo) - MIT
 objc2-io-surface 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT
 objc2-javascript-core 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT
+objc2-osa-kit 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT
 objc2-quartz-core 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT
 objc2-security 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT
 objc2-ui-kit 0.3.2 (cargo) - Zlib OR Apache-2.0 OR MIT

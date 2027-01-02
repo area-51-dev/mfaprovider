@@ -1,6 +1,6 @@
 // The only module that talks to the Rust core (ADR-0012). Everything the UI may ask for is a
 // typed function here; `no-restricted-imports` stops other files importing Tauri's `invoke`.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type { BiometricStatus } from "./generated/BiometricStatus";
 import type { DraftEditsRequest } from "./generated/DraftEditsRequest";
@@ -171,6 +171,11 @@ export const ipc = {
   openProjectPage: () => call<void>("open_project_page"),
   openReleasesPage: () => call<void>("open_releases_page"),
   checkForUpdate: () => call<UpdateView>("check_for_update"),
+  installUpdate: (version: string, onPercent: (percent: number) => void) => {
+    const onProgress = new Channel<number>();
+    onProgress.onmessage = onPercent;
+    return call<void>("install_update", { version, onProgress });
+  },
   listFolders: () => call<FolderView[]>("list_folders"),
   addFolder: (request: NewFolderRequest) => call<string>("add_folder", { request }),
   editFolder: (id: string, request: FolderChangesRequest) =>

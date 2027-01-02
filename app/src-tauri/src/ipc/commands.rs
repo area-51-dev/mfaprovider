@@ -215,6 +215,7 @@ pub async fn favicon_fetch_available() -> bool {
 /// The project's page. The page never supplies a link: only this one can be opened.
 const PROJECT_URL: &str = "https://github.com/area-51-dev/mfaprovider";
 const RELEASES_URL: &str = "https://github.com/area-51-dev/mfaprovider/releases";
+const PLAY_URL: &str = "market://details?id=dev.area51.mfaprovider";
 
 /// The licences of everything bundled in the app, which `scripts/supply-chain` writes.
 #[tauri::command]
@@ -233,10 +234,15 @@ pub async fn open_project_page(app: tauri::AppHandle) -> Result<(), IpcError> {
     open_page(&app, PROJECT_URL)
 }
 
-/// Opens the page the app's releases are downloaded from.
+/// Opens where this copy gets its updates: Google Play if it came from there, else the releases.
 #[tauri::command]
 pub async fn open_releases_page(app: tauri::AppHandle) -> Result<(), IpcError> {
-    open_page(&app, RELEASES_URL)
+    let url = if crate::links::from_play(&app) {
+        PLAY_URL
+    } else {
+        RELEASES_URL
+    };
+    open_page(&app, url)
 }
 
 fn open_page(app: &tauri::AppHandle, url: &str) -> Result<(), IpcError> {
@@ -250,19 +256,33 @@ fn open_page(app: &tauri::AppHandle, url: &str) -> Result<(), IpcError> {
 pub async fn check_for_update(app: tauri::AppHandle) -> Result<UpdateView, IpcError> {
     #[cfg(desktop)]
     {
-        let current = app.package_info().version.to_string();
-        Ok(UpdateView {
-            can_check: true,
-            newer: super::updates::newer_release(&current).await?,
-        })
+        super::updates::look(&app).await
     }
     #[cfg(mobile)]
     {
-        let _ = app;
         Ok(UpdateView {
             can_check: false,
+            from_play: crate::links::from_play(&app),
             newer: None,
         })
+    }
+}
+
+/// Downloads, verifies and installs the version the user agreed to (ADR-0061).
+#[tauri::command]
+pub async fn install_update(
+    app: tauri::AppHandle,
+    version: String,
+    on_progress: tauri::ipc::Channel<u8>,
+) -> Result<(), IpcError> {
+    #[cfg(desktop)]
+    {
+        super::updates::install(&app, &version, on_progress).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, version, on_progress);
+        Err(IpcError::invalid_input("phones update through their store"))
     }
 }
 

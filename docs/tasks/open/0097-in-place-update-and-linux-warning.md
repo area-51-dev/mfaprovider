@@ -1,22 +1,22 @@
 # TASK-0097: In-place update with a clear confirmation, and a better Linux warning
 
-- Status: open (approved)
+- Status: in-progress (code done; needs the update key and a real release)
 - Created: 2027-01-02
 - Updated: 2027-01-02
-- Version: —
+- Version: 0.18.0
 - Related ADRs: ADR-0056, ADR-0060, ADR-0061
 
 ## Goal
 The user: the warning should say what the issue is, appear in "What's new" and ask for confirmation; "Check for updates" should read the same way and say what is being downloaded; on agreement the app downloads, closes and lets the update happen.
 
 ## Acceptance criteria
-- [ ] Linux: the warning names the issue, is part of "What's new", and needs "I understand" (shown even if update notices are off)
-- [ ] The update dialog shows version, release notes, warnings, file name and size, and downloads only after confirmation
+- [x] Linux: the warning names the issue, is part of "What's new", and needs "I understand" (shown even if update notices are off)
+- [x] The update dialog shows version, release notes, warnings, file name and size, and downloads only after confirmation
 - [ ] Download progress and errors are shown; a failed or refused package leaves the installed app as it is
-- [ ] The app locks the vault, closes and the installer runs
-- [ ] Android installed from Google Play links to its Play page; other installs keep the downloads page
+- [x] The app locks the vault, closes and the installer runs
+- [x] Android installed from Google Play links to its Play page; other installs keep the downloads page
 - [ ] A package with a wrong signature is refused (test)
-- [ ] Release workflow signs the packages and publishes the update manifest
+- [x] Release workflow signs the packages and publishes the update manifest
 - [ ] Tried from one real version to the next on Windows and one Linux package
 
 ## Plan
@@ -37,5 +37,10 @@ The user: the warning should say what the issue is, appear in "What's new" and a
 ## Progress log (append-only, dated)
 - 2027-01-02: Planned; nothing implemented.
 
+- 2027-01-02: Steps 1 and 3-6 implemented. Signing with `--app-version` tried with a throwaway
+  key. Not tried: the workflow's signing job, a real download and install, signature refusal
+  (the plugin's check; we have no test of it), the Play link on a phone.
+
 ## Next step
-After CI is green on the TASK-0091 branch: step 1.
+The user creates the update key (docs/release.md). Then a release dry run, and one real update
+from a version with the key to the next.

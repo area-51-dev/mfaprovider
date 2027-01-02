@@ -99,3 +99,11 @@ Added since (2027-01-01, [ADR-0057](adr/0057-account-icons.md)): account and fol
 `pnpm audit --prod` and `cargo deny` are clean and `deny.toml` ignores no advisory (2027-01-02). The `minimatch` findings (F-18) went with the `shadcn` tooling package, `glib` and `proc-macro-error` with the move to the Tauri 3 alpha, and the `zbus` crates with the link-opener plugin ([ADR-0060](adr/0060-tauri-3-alpha.md)). Running on a pre-release of Tauri is itself an accepted risk.
 
 `windows-core` (Dependabot, 0.62.2 → 0.101.0): the app depends on it directly (`browser_shortcuts.rs`, `text_menu.rs`) against webview2-com's `ICoreWebView2Controller`. A lone bump does not compile: webview2-com 0.39, tao 0.37 and windows 0.62 all exclude 0.101, so the tree carries two `windows-core` versions and the app's code fails with trait mismatches (E0277, E0599). Staying at 0.62 is not an advisory exception — `cargo deny` reports nothing for it — it is a coordination constraint: the bump lands only with a Tauri/wry/webview2-com upgrade that moves the whole chain together. Revisit when Tauri ships a release whose webview2-com takes `windows-core` 0.101.
+
+## Updating in place (ADR-0061, computers only)
+The app downloads and runs a package only after the user agrees, only from the project's own
+release of that version, and only if it carries the update key's signature for that version. The
+release list, notes and manifest are not signed: notes are shown as plain text. Remaining risk:
+someone holding the private key who can also publish a release can run code on users' computers.
+The key is a secret of the `release` environment; the signing job runs only the Tauri CLI's signer,
+installed at a pinned version without install scripts.

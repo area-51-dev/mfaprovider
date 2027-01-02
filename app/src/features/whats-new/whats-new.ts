@@ -17,6 +17,10 @@ export const WHATS_NEW: Record<string, readonly string[]> = {
   "0.16.0": [
     "Give accounts and folders your own icons, and accounts a website.",
   ],
+  "0.18.0": [
+    "On a computer the app can update itself: it shows what is new and what it would download, and does nothing until you agree.",
+    "A phone installed from Google Play links to its page there.",
+  ],
   "0.17.0": [
     "Moving accounts between syncs now moves them in the sync files too, and asks you first.",
     "Deleting a folder no longer changes where its accounts sync.",

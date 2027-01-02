@@ -42,6 +42,7 @@ const COMMANDS: &[&str] = &[
     "third_party_notices",
     "open_releases_page",
     "check_for_update",
+    "install_update",
     "move_entry",
     "move_folder",
     "advance_counter",

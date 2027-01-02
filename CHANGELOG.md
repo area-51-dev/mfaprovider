@@ -5,6 +5,14 @@ All notable changes to this project are written here. The format follows
 version for a change that breaks what people rely on, a minor one for a new feature, a patch for a fix. The
 Android version code is derived from it (0.13.0 is 13000), so a version can never go down.
 
+## [0.18.0] - unreleased
+### Added
+- Computers: the app can install an update itself after you confirm; it shows the notes, the file and its size, and only runs a package signed with the project's update key (ADR-0061). Needs that key; until then it links to the downloads page.
+- Phones installed from Google Play link to the app's page there.
+
+### Changed
+- Linux: the preview warning says what the risk is, and must be acknowledged once.
+
 ## [0.17.0] - unreleased
 
 Fixes from a full code review (TASK-0091), and the update check.

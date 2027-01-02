@@ -7,7 +7,7 @@ import { App } from './App'
 
 it('renders the app title and the unlock screen for an existing vault', async () => {
   // The what's-new dialog would cover the app and make it inert; this test is about the vault screen.
-  saveSeenVersion('0.17.0')
+  saveSeenVersion('0.18.0')
   render(
     <ApiContext.Provider value={fakeApi()}>
       <App />

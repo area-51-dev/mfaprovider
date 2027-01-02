@@ -43,6 +43,7 @@
     "allow-third-party-notices",
     "allow-open-releases-page",
     "allow-check-for-update",
+    "allow-install-update",
     "allow-move-entry",
     "allow-move-folder",
     "allow-advance-counter",

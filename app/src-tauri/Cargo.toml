@@ -35,6 +35,8 @@ zeroize = "1.9.2"
 rfd = "0.18"
 # Opens the project's own pages in the system's browser; a phone does it through a Kotlin plugin.
 open = { version = "5", features = ["shellexecute-on-windows"] }
+# Downloads, verifies and runs a signed update (ADR-0061). Called from Rust only.
+tauri-plugin-updater = { version = "=3.0.0-alpha.3", default-features = false, features = ["rustls-tls"] }
 # The favicon fetch (ADR-0057) and the update check (ADR-0056) are desktop-only; phones carry
 # no INTERNET permission.
 # rustls keeps the fetch off the system TLS stack; no system proxy, so the address pinning

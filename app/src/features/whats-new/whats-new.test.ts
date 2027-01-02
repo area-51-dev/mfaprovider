@@ -23,10 +23,10 @@ describe("the what's-new notes", () => {
   });
 
   it("lists the notes a device has not seen, newest first, and nothing once it saw them", () => {
-    expect(unseenNotes(null).map((entry) => entry.version)).toEqual(["0.17.0", "0.16.0", "0.15.0", "0.14.0"]);
-    expect(unseenNotes("0.15.0").map((entry) => entry.version)).toEqual(["0.17.0", "0.16.0"]);
-    expect(unseenNotes("0.13.0").map((entry) => entry.version)).toEqual(["0.17.0", "0.16.0", "0.15.0", "0.14.0"]);
-    expect(unseenNotes("0.17.0")).toEqual([]);
+    expect(unseenNotes(null).map((entry) => entry.version)).toEqual(["0.18.0", "0.17.0", "0.16.0", "0.15.0", "0.14.0"]);
+    expect(unseenNotes("0.15.0").map((entry) => entry.version)).toEqual(["0.18.0", "0.17.0", "0.16.0"]);
+    expect(unseenNotes("0.13.0").map((entry) => entry.version)).toEqual(["0.18.0", "0.17.0", "0.16.0", "0.15.0", "0.14.0"]);
+    expect(unseenNotes("0.18.0")).toEqual([]);
     expect(unseenNotes(null)[0].notes.length).toBeGreaterThan(1);
   });
 

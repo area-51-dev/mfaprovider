@@ -104,6 +104,12 @@ pub fn run() {
         .plugin(documents::init())
         .plugin(device_code::init())
         .plugin(links::init());
+    #[cfg(desktop)]
+    let builder = builder.plugin(
+        tauri_plugin_updater::Builder::new()
+            .pubkey(ipc::UPDATE_KEY.trim())
+            .build(),
+    );
     builder
         .on_window_event(lock_when_minimized)
         .setup(|app| {
@@ -153,6 +159,7 @@ pub fn run() {
             commands::open_project_page,
             commands::open_releases_page,
             commands::check_for_update,
+            commands::install_update,
             commands::list_folders,
             commands::add_folder,
             commands::edit_folder,

@@ -38,7 +38,7 @@ pnpm build
 
 step "Third-party notices are up to date"
 cd "$root"
-node --test scripts/supply-chain/supply-chain.test.mjs
+node --test scripts/supply-chain/supply-chain.test.mjs scripts/release/manifest.test.mjs
 node scripts/supply-chain/cli.mjs notices --check
 
 step "Dependency audit"

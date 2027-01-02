@@ -22,3 +22,5 @@ pub mod sync_service;
 #[cfg(test)]
 mod sync_service_tests;
 mod updates;
+#[cfg(desktop)]
+pub(crate) use updates::UPDATE_KEY;
