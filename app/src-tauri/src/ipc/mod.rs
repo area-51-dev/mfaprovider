@@ -21,3 +21,7 @@ pub mod sync_file;
 pub mod sync_service;
 #[cfg(test)]
 mod sync_service_tests;
+mod updates;
+mod vault_deletion;
+#[cfg(desktop)]
+pub(crate) use updates::UPDATE_KEY;

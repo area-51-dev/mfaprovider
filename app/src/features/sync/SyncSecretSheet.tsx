@@ -4,7 +4,6 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { CredentialName } from "@/features/credentials/CredentialName";
 import { syncSecretName } from "@/features/credentials/credential-names";
-import { copyWithAutoClear, CLIPBOARD_CLEAR_MS } from "@/features/entries/clipboard";
 import { useApi } from "@/ipc/api-context";
 import type { RevealedSyncSecret } from "@/ipc/generated/RevealedSyncSecret";
 import { svgSource } from "@/lib/svg-source";
@@ -42,16 +41,19 @@ export function SyncSecretSheet({
   );
 }
 
+const CLEAR_SECONDS = 30;
+
 /**
  * A form of its own that holds only the secret, so a password manager can offer to save it under
  * its own name (ADR-0021). Sending it removes the form: that is when managers decide to ask.
  * The manager's own screen may cover the app, which must not lock it (ADR-0028).
  */
 function CopySecret({ secret }: { secret: string }) {
+  const api = useApi();
   const [copied, setCopied] = useState<boolean | null>(null);
 
   async function copy() {
-    setCopied(await copyWithAutoClear(secret).then(() => true, () => false));
+    setCopied(await api.copySecret(secret, CLEAR_SECONDS).then(() => true, () => false));
   }
 
   return (
@@ -61,7 +63,7 @@ function CopySecret({ secret }: { secret: string }) {
       </Button>
       {copied === true && (
         <p role="status" className="text-sm text-muted-foreground">
-          Copied. The clipboard is emptied in {CLIPBOARD_CLEAR_MS / 1000} seconds, but a clipboard
+          Copied. The clipboard is emptied in {CLEAR_SECONDS} seconds, but a clipboard
           history (Windows Win+V, a cloud clipboard, a phone's keyboard or preview) may keep a
           copy. Paste it into your password manager and check the history.
         </p>

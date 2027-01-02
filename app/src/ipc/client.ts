@@ -1,6 +1,6 @@
 // The only module that talks to the Rust core (ADR-0012). Everything the UI may ask for is a
 // typed function here; `no-restricted-imports` stops other files importing Tauri's `invoke`.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type { BiometricStatus } from "./generated/BiometricStatus";
 import type { DraftEditsRequest } from "./generated/DraftEditsRequest";
@@ -32,6 +32,9 @@ import type { OtpTypeView } from "./generated/OtpTypeView";
 import type { PasswordStrengthView } from "./generated/PasswordStrengthView";
 import type { RevealedSecret } from "./generated/RevealedSecret";
 import type { RevealedSyncSecret } from "./generated/RevealedSyncSecret";
+import type { SyncMoveView } from "./generated/SyncMoveView";
+import type { DeletePreviewView } from "./generated/DeletePreviewView";
+import type { UpdateView } from "./generated/UpdateView";
 import type { SyncFilePurpose } from "./generated/SyncFilePurpose";
 import type { SyncJoinPreview } from "./generated/SyncJoinPreview";
 import type { PasswordChangeView } from "./generated/PasswordChangeView";
@@ -165,7 +168,19 @@ export const ipc = {
   /** Whether this build can fetch website icons: desktop only (ADR-0057). */
   faviconFetchAvailable: () => call<boolean>("favicon_fetch_available"),
   appVersion: () => call<string>("app_version"),
+  thirdPartyNotices: () => call<string>("third_party_notices"),
   openProjectPage: () => call<void>("open_project_page"),
+  openReleasesPage: () => call<void>("open_releases_page"),
+  checkForUpdate: () => call<UpdateView>("check_for_update"),
+  copySecret: (text: string, clearAfterSeconds: number) =>
+    call<void>("copy_secret", { text, clearAfterSeconds }),
+  deletePreview: () => call<DeletePreviewView>("delete_preview"),
+  deleteVault: (password: string) => call<void>("delete_vault", { password }),
+  installUpdate: (version: string, onPercent: (percent: number) => void) => {
+    const onProgress = new Channel<number>();
+    onProgress.onmessage = onPercent;
+    return call<void>("install_update", { version, onProgress });
+  },
   listFolders: () => call<FolderView[]>("list_folders"),
   addFolder: (request: NewFolderRequest) => call<string>("add_folder", { request }),
   editFolder: (id: string, request: FolderChangesRequest) =>
@@ -180,6 +195,8 @@ export const ipc = {
   deleteFolder: (id: string) => call<void>("delete_folder", { id }),
   /** Keeps a folder in a sync target's file, or on this device only with null. */
   placeFolder: (id: string, target: string | null) => call<void>("place_folder", { id, target }),
+  syncMoves: (entryIds: string[], folderId: string | null) =>
+    call<SyncMoveView[]>("sync_moves", { entryIds, folderId }),
   putEntryInFolder: (entryId: string, folderId: string | null) =>
     call<void>("put_entry_in_folder", { entryId, folderId }),
   moveFolder: (id: string, position: number) => call<void>("move_folder", { id, position }),

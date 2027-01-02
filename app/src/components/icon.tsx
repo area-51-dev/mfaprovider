@@ -1,7 +1,8 @@
 import { useState, type ChangeEvent } from "react";
 
 import { Notice } from "@/components/notice";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { iconDataUri, MAX_ICON_INPUT_BYTES, type IconImage } from "@/lib/icon";
 import { fileToBase64 } from "@/lib/file-to-base64";
 

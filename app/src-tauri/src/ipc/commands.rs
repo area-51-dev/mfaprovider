@@ -13,20 +13,22 @@ use zeroize::Zeroizing;
 use super::biometric_service;
 use super::device_settings::FileSettings;
 use super::dto::{
-    BiometricStatus, DraftEditsRequest, DraftView, DuplicateView, EntryChangesRequest, EntryView,
-    FileFingerprintView, ImportChoice, ImportFormatView, ImportPreview, ImportResult,
-    ImportSyncChoice, NewEntryRequest, OtpTypeView, PasswordChangeView, PasswordStrengthView,
-    RevealedSecret, RevealedSyncSecret, SyncFilePurpose, SyncJoinPreview, SyncRoundView,
-    SyncStatusView, VaultStatus,
+    BiometricStatus, DeletePreviewView, DraftEditsRequest, DraftView, DuplicateView,
+    EntryChangesRequest, EntryView, FileFingerprintView, ImportChoice, ImportFormatView,
+    ImportPreview, ImportResult, ImportSyncChoice, NewEntryRequest, OtpTypeView,
+    PasswordChangeView, PasswordStrengthView, RevealedSecret, RevealedSyncSecret, SyncFilePurpose,
+    SyncJoinPreview, SyncRoundView, SyncStatusView, VaultStatus,
 };
 use super::error::{IpcError, IpcErrorCode};
 use super::folder_service::{
     FolderChangesRequest, FolderMergeView, FolderView, LookAlikesView, NewFolderRequest,
+    SyncMoveView,
 };
 use super::history_service::HistoryEventView;
 use super::service::{VaultService, decode_base64_file};
 use super::sync_file::DocumentAccess;
 use super::sync_service::{self, ServiceAccess};
+use super::updates::UpdateView;
 use crate::export_dialog;
 use crate::platform::{OsRng, SystemClock, tuned_kdf_params};
 use crate::sync_dialog;
@@ -127,8 +129,39 @@ pub async fn set_biometric_reprompt_days(
 }
 
 #[tauri::command]
-pub async fn lock(state: State<'_, AppState>) -> Result<(), IpcError> {
+pub async fn lock(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), IpcError> {
     state.service().lock();
+    crate::clipboard::clear(&app);
+    Ok(())
+}
+
+/// Copies a code or secret and clears it after `clear_after_seconds` (ADR-0062).
+#[tauri::command]
+pub async fn copy_secret(
+    app: tauri::AppHandle,
+    text: String,
+    clear_after_seconds: u32,
+) -> Result<(), IpcError> {
+    let clear_after = std::time::Duration::from_secs(u64::from(clear_after_seconds.max(1)));
+    crate::clipboard::copy(&app, zeroize::Zeroizing::new(text), clear_after)
+        .then_some(())
+        .ok_or_else(|| IpcError::invalid_input("the clipboard could not be written"))
+}
+
+#[tauri::command]
+pub async fn delete_preview(state: State<'_, AppState>) -> Result<DeletePreviewView, IpcError> {
+    state.service().delete_preview()
+}
+
+#[tauri::command]
+pub async fn delete_vault(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    password: String,
+) -> Result<(), IpcError> {
+    let password = zeroize::Zeroizing::new(password);
+    state.service().delete_vault(&password)?;
+    crate::clipboard::clear(&app);
     Ok(())
 }
 
@@ -211,7 +244,15 @@ pub async fn favicon_fetch_available() -> bool {
 }
 
 /// The project's page. The page never supplies a link: only this one can be opened.
-const PROJECT_URL: &str = "https://github.com/arashdalir/mfaprovider";
+const PROJECT_URL: &str = "https://github.com/area-51-dev/mfaprovider";
+const RELEASES_URL: &str = "https://github.com/area-51-dev/mfaprovider/releases";
+const PLAY_URL: &str = "market://details?id=dev.area51.mfaprovider";
+
+/// The licences of everything bundled in the app, which `scripts/supply-chain` writes.
+#[tauri::command]
+pub async fn third_party_notices() -> &'static str {
+    include_str!("../../../src/features/about/third-party-notices.txt")
+}
 
 #[tauri::command]
 pub async fn app_version(app: tauri::AppHandle) -> String {
@@ -221,10 +262,59 @@ pub async fn app_version(app: tauri::AppHandle) -> String {
 /// Opens the project's page in the system's browser.
 #[tauri::command]
 pub async fn open_project_page(app: tauri::AppHandle) -> Result<(), IpcError> {
-    use tauri_plugin_opener::OpenerExt;
-    app.opener()
-        .open_url(PROJECT_URL, None::<&str>)
-        .map_err(|_| IpcError::invalid_input("the link could not be opened"))
+    open_page(&app, PROJECT_URL)
+}
+
+/// Opens where this copy gets its updates: Google Play if it came from there, else the releases.
+#[tauri::command]
+pub async fn open_releases_page(app: tauri::AppHandle) -> Result<(), IpcError> {
+    let url = if crate::links::from_play(&app) {
+        PLAY_URL
+    } else {
+        RELEASES_URL
+    };
+    open_page(&app, url)
+}
+
+fn open_page(app: &tauri::AppHandle, url: &str) -> Result<(), IpcError> {
+    crate::links::open(app, url)
+        .then_some(())
+        .ok_or_else(|| IpcError::invalid_input("the link could not be opened"))
+}
+
+/// Whether a newer release exists (ADR-0056).
+#[tauri::command]
+pub async fn check_for_update(app: tauri::AppHandle) -> Result<UpdateView, IpcError> {
+    #[cfg(desktop)]
+    {
+        super::updates::look(&app).await
+    }
+    #[cfg(mobile)]
+    {
+        Ok(UpdateView {
+            can_check: false,
+            from_play: crate::links::from_play(&app),
+            newer: None,
+        })
+    }
+}
+
+/// Downloads, verifies and installs the version the user agreed to (ADR-0061).
+#[tauri::command]
+pub async fn install_update(
+    app: tauri::AppHandle,
+    version: String,
+    on_progress: tauri::ipc::Channel<u8>,
+) -> Result<(), IpcError> {
+    #[cfg(desktop)]
+    {
+        super::updates::install(&app, &version, on_progress).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, version, on_progress);
+        Err(IpcError::invalid_input("phones update through their store"))
+    }
 }
 
 #[tauri::command]
@@ -297,6 +387,15 @@ pub async fn place_folder(
     target: Option<String>,
 ) -> Result<(), IpcError> {
     state.service().place_folder(&id, target.as_deref())
+}
+
+#[tauri::command]
+pub async fn sync_moves(
+    state: State<'_, AppState>,
+    entry_ids: Vec<String>,
+    folder_id: Option<String>,
+) -> Result<Vec<SyncMoveView>, IpcError> {
+    state.service().sync_moves(&entry_ids, folder_id.as_deref())
 }
 
 #[tauri::command]

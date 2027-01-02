@@ -1,12 +1,16 @@
 #[cfg(windows)]
 mod browser_shortcuts;
+mod clipboard;
 mod device_code;
 mod documents;
 mod export_dialog;
 pub mod ipc;
 #[cfg(any(target_os = "android", test))]
 mod keystore;
+mod links;
 pub mod platform;
+#[cfg(windows)]
+mod power;
 mod sync_dialog;
 #[cfg(any(windows, test))]
 mod text_menu;
@@ -96,12 +100,20 @@ fn document_access(_app: &tauri::App) -> Box<dyn DocumentAccess> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    let builder = tauri::Builder::default().runtime(tauri_runtime_wry::Wry::default());
     #[cfg(target_os = "android")]
     let builder = builder
         .plugin(keystore::init())
         .plugin(documents::init())
-        .plugin(device_code::init());
+        .plugin(device_code::init())
+        .plugin(links::init())
+        .plugin(clipboard::init());
+    #[cfg(desktop)]
+    let builder = builder.plugin(
+        tauri_plugin_updater::Builder::new()
+            .pubkey(ipc::UPDATE_KEY.trim())
+            .build(),
+    );
     builder
         .on_window_event(lock_when_minimized)
         .setup(|app| {
@@ -112,11 +124,13 @@ pub fn run() {
                 biometric_provider(app),
                 document_access(app),
             ));
+            clipboard::manage(app.handle());
             spawn_idle_ticker(app.handle().clone());
             #[cfg(windows)]
             for window in app.webview_windows().values() {
                 browser_shortcuts::disable(window)?;
                 text_menu::limit_to_editing(window)?;
+                power::lock_on_suspend(window)?;
                 // Screenshots and screen sharing show a black window; a debug build stays visible.
                 window.set_content_protected(!cfg!(debug_assertions))?;
             }
@@ -146,8 +160,15 @@ pub fn run() {
             commands::fetch_favicon,
             commands::favicon_fetch_available,
             commands::app_version,
+            commands::third_party_notices,
             commands::device_code,
             commands::open_project_page,
+            commands::open_releases_page,
+            commands::check_for_update,
+            commands::install_update,
+            commands::copy_secret,
+            commands::delete_preview,
+            commands::delete_vault,
             commands::list_folders,
             commands::add_folder,
             commands::edit_folder,
@@ -159,6 +180,7 @@ pub fn run() {
             commands::merge_folders,
             commands::place_folder,
             commands::put_entry_in_folder,
+            commands::sync_moves,
             commands::move_entry,
             commands::move_folder,
             commands::advance_counter,
@@ -200,6 +222,12 @@ pub fn run() {
             commands::set_auto_sync,
             commands::sync_warnings_seen,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // A copied code must not outlive the app.
+            if matches!(event, tauri::RunEvent::Exit) {
+                clipboard::clear(app);
+            }
+        });
 }

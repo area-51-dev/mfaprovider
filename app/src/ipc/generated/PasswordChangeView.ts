@@ -7,4 +7,8 @@ export type PasswordChangeView = {
 /**
  * Biometric unlock was on. Its wrap held the old vault key, so it is off now (ADR-0027).
  */
-biometric_turned_off: boolean, };
+biometric_turned_off: boolean, 
+/**
+ * Copies of the vault from before could not be deleted; they open with the old password.
+ */
+old_copies_left: boolean, };

@@ -298,6 +298,8 @@ pub(super) fn looks_the_same(a: &Entry, b: &Entry) -> bool {
         && a.notes == b.notes
         && a.tags == b.tags
         && a.icon == b.icon
+        && a.icon_image == b.icon_image
+        && a.website == b.website
 }
 
 #[cfg(test)]
@@ -381,6 +383,19 @@ mod tests {
         merge(&mut data, &[]).unwrap();
         assert_eq!(ids_in(&data, 100), [id(1)]);
         assert!(deleted(&data, 2));
+    }
+
+    #[test]
+    fn accounts_that_differ_in_website_or_picture_are_both_kept() {
+        let mut with_website = account(2, 101, 7);
+        with_website.website = Some("https://example.com".into());
+        let mut with_picture = account(3, 101, 7);
+        with_picture.icon_image = Some(vec![1]);
+        let data = two_work_folders(vec![account(1, 100, 7), with_website, with_picture]);
+
+        let plan = data.plan_folder_merge(&[id(101)], id(100)).unwrap();
+
+        assert_eq!(plan.identical, Vec::<EntryId>::new());
     }
 
     #[test]

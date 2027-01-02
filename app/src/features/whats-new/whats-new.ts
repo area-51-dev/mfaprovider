@@ -14,6 +14,24 @@ export const WHATS_NEW: Record<string, readonly string[]> = {
     "Update notices can be shown or hidden in Settings; the notes stay under About either way.",
     "When several updates arrived at once, the notes list every version you missed, newest first.",
   ],
+  "0.16.0": [
+    "Give accounts and folders your own icons, and accounts a website.",
+  ],
+  "0.19.0": [
+    "A copied code is now cleared from the clipboard even while you are in another app.",
+    "Settings can delete this device's vault. Your sync files are not touched.",
+  ],
+  "0.18.0": [
+    "On a computer the app can update itself: it shows what is new and what it would download, and does nothing until you agree.",
+    "A phone installed from Google Play links to its page there.",
+    "On Windows the app locks when the computer sleeps or you lock the screen.",
+  ],
+  "0.17.0": [
+    "Moving accounts between syncs now moves them in the sync files too, and asks you first.",
+    "Deleting a folder no longer changes where its accounts sync.",
+    "On a computer the app checks for a newer version when it opens. You can turn this off in Settings.",
+    "A shown sync secret hides itself again after a minute.",
+  ],
 };
 
 const SEEN_KEY = "mfa-whats-new-seen";

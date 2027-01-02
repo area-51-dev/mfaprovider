@@ -92,7 +92,14 @@ export function OpenVault({
       case "history":
         return <HistoryScreen since={current.since} onClose={backToList} />;
       case "settings":
-        return <SettingsScreen theme={theme} onThemeChange={onThemeChange} onClose={backToList} />;
+        return (
+          <SettingsScreen
+            theme={theme}
+            onThemeChange={onThemeChange}
+            onClose={backToList}
+            onDeleted={onLock}
+          />
+        );
       case "add":
         return <AddAccountScreen onDone={backToList} onCancel={backToList} />;
       case "edit":

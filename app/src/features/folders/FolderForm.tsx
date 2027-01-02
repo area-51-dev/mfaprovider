@@ -12,16 +12,16 @@ import type { SyncTargetView } from "@/ipc/generated/SyncTargetView";
 import { useSyncTargets } from "@/features/sync/useSyncTargets";
 import { STORED_ICON_MIME, type IconImage } from "@/lib/icon";
 
-import { countText } from "./FolderCard";
+import { countText } from "./count-text";
 import { MergeFolder } from "./MergeFolder";
 import {
   DEFAULT_COLOR,
   DEFAULT_ICON,
   FOLDER_COLORS,
   FOLDER_ICONS,
-  FolderBadge,
   SWATCH,
-} from "./looks";
+} from "./look-options";
+import { FolderBadge } from "./looks";
 
 const THIS_DEVICE_ONLY = "__this-device-only__";
 
@@ -58,6 +58,7 @@ export function FolderForm({
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [merging, setMerging] = useState(startMerging);
+  const [confirmingPlace, setConfirmingPlace] = useState(false);
   const targets = useSyncTargets();
   const [chosenPlace, setChosenPlace] = useState<string | null>(null);
   const was = currentPlace(folder, targets);
@@ -81,6 +82,14 @@ export function FolderForm({
       setProblem("Give the folder a name.");
       return;
     }
+    if (folder && place !== was) {
+      setConfirmingPlace(true);
+      return;
+    }
+    store();
+  }
+
+  function store() {
     void perform(async () => {
       const id = folder?.id ?? "";
       const saved = folder
@@ -109,12 +118,34 @@ export function FolderForm({
     return <MergeFolder folder={folder} onDone={onDone} onCancel={() => setMerging(false)} />;
   }
 
+  if (folder && confirmingPlace) {
+    const name = (id: string) => targets.find((target) => target.id === id)?.name;
+    const placeName = (id: string) => (id === THIS_DEVICE_ONLY ? "this device only" : `sync ${name(id)}`);
+    return (
+      <div role="alertdialog" aria-label="Change where this syncs" className="flex flex-col gap-3">
+        <p>
+          Move the folder {folder.name} and everything in it from {placeName(was)} to{" "}
+          {placeName(place)}? What leaves a sync is deleted from it, on your other devices too.
+        </p>
+        {problem && <Notice tone="error">{problem}</Notice>}
+        <div className="flex gap-2">
+          <Button disabled={busy} onClick={store}>
+            Move
+          </Button>
+          <Button variant="outline" onClick={() => setConfirmingPlace(false)}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (folder && confirmingDelete) {
     return (
       <div role="alertdialog" aria-label="Delete folder" className="flex flex-col gap-3">
         <p>
-          Delete the folder {folder.name}? Its {countText(folder.account_count)} are kept and move
-          out of the folder.
+          Delete the folder {folder.name}? Its {countText(folder.account_count)} are kept, move out
+          of the folder and stay in the same sync.
         </p>
         {problem && (
           <Notice tone="error">

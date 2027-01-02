@@ -179,7 +179,8 @@ impl DocumentProvider<'_> {
     fn write_and_check(&self, bytes: &[u8]) -> Result<Version, ProviderError> {
         self.documents.write(self.uri, bytes)?;
         match self.read_shared()? {
-            Some(back) if back.bytes == bytes => Ok(back.version),
+            // A provider may keep the old tail; the file ends where its header says (ADR-0040).
+            Some(back) if back.bytes.starts_with(bytes) => Ok(back.version),
             _ => Err(ProviderError::Unavailable(
                 "the file was written, but reading it back gave something else".into(),
             )),
@@ -234,6 +235,7 @@ mod tests {
         files: Mutex<HashMap<String, Vec<u8>>>,
         stale: Mutex<Option<Vec<u8>>>,
         keeper: Option<String>,
+        keeps_tail: bool,
     }
 
     impl FakeDocuments {
@@ -260,10 +262,13 @@ mod tests {
         }
 
         fn write(&self, uri: &str, bytes: &[u8]) -> Result<(), ProviderError> {
-            self.files
-                .lock()
-                .unwrap()
-                .insert(uri.to_owned(), bytes.to_vec());
+            let mut files = self.files.lock().unwrap();
+            let mut written = bytes.to_vec();
+            if self.keeps_tail {
+                let old = files.get(uri).map_or(&[][..], Vec::as_slice);
+                written.extend(old.iter().skip(bytes.len()));
+            }
+            files.insert(uri.to_owned(), written);
             Ok(())
         }
 
@@ -308,6 +313,20 @@ mod tests {
     fn a_file_with_anything_else_is_not_empty() {
         let documents = FakeDocuments::with(URI, b"\r\nx");
         assert!(provider(&documents).read().unwrap().is_some());
+    }
+
+    #[test]
+    fn a_write_that_leaves_an_old_tail_counts_as_written() {
+        let documents = FakeDocuments {
+            keeps_tail: true,
+            ..FakeDocuments::with(URI, b"a long old file")
+        };
+        let mut provider = provider(&documents);
+        let seen = provider.read().unwrap().unwrap().version;
+
+        let written = provider.replace(b"new", &seen).unwrap();
+
+        assert_eq!(provider.read().unwrap().unwrap().version, written);
     }
 
     #[test]

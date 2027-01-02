@@ -2,7 +2,8 @@
 //!
 //! A top-level folder, or an account outside folders, is kept where the user placed it; with no
 //! placement it follows the default target, the first one joined. Everything inside a folder
-//! follows the folder. A record is written to the file of its target only.
+//! follows the folder. A record is written to the file of its target only, and one that moves
+//! to another leaves the old file (ADR-0059).
 //!
 //! A sync round works on a [`Partition`]: the records of one target are moved out as a
 //! [`VaultData`] of their own, merged with the file, and moved back. Nothing is copied, so no
@@ -68,12 +69,13 @@ impl Resolver<'_> {
     }
 
     fn of_entry(&self, entry: &Entry) -> Option<SyncId> {
-        if let Some(placement) = self.data.placements.get(&entry.id) {
-            return self.target(*placement);
-        }
         match entry.folder.filter(|folder| self.folder_exists(*folder)) {
             Some(folder) => self.of_folder(folder),
-            None => self.default,
+            None => self
+                .data
+                .placements
+                .get(&entry.id)
+                .map_or(self.default, |placement| self.target(*placement)),
         }
     }
 
@@ -86,10 +88,9 @@ impl Resolver<'_> {
     }
 
     fn entry_is_top(&self, entry: &Entry) -> bool {
-        self.data.placements.contains_key(&entry.id)
-            || entry
-                .folder
-                .is_none_or(|folder| !self.folder_exists(folder))
+        entry
+            .folder
+            .is_none_or(|folder| !self.folder_exists(folder))
     }
 }
 
@@ -126,6 +127,17 @@ impl VaultData {
             default: self.default_target(),
         }
         .of_entry(entry)
+    }
+
+    /// Where an account would be kept if it were put in `folder`, or taken out with `None`.
+    #[must_use]
+    pub fn target_after_refile(&self, entry: &Entry, folder: Option<EntryId>) -> Option<SyncId> {
+        if entry.folder == folder {
+            return self.target_of_entry(entry);
+        }
+        folder.map_or(self.default_target(), |folder| {
+            self.target_of_folder(folder)
+        })
     }
 
     /// The accounts a join of `target` would compare with the file.
@@ -277,6 +289,38 @@ impl VaultData {
             self.placements.insert(folder, to);
         }
         Ok(())
+    }
+
+    /// Puts an account in a folder, or takes it out with `None`, and keeps it where that place
+    /// is kept. An account that leaves a file this way is recreated under a new id, with its old
+    /// one recorded as deleted (ADR-0059). Returns the id it has afterwards.
+    ///
+    /// # Errors
+    /// [`EntryError::NotFound`] or [`EntryError::NoFolder`].
+    pub fn refile_entry(
+        &mut self,
+        id: EntryId,
+        folder: Option<EntryId>,
+        now_ms: i64,
+        rng: &mut dyn Rng,
+    ) -> Result<EntryId, EntryError> {
+        let position = self.position_of(id)?;
+        if self.entries[position].folder == folder {
+            return Ok(id);
+        }
+        let from = self.target_of_entry(&self.entries[position]);
+        self.put_entry_in_folder(id, folder, now_ms)?;
+        self.placements.remove(&id);
+        if from.is_none() || from == self.target_of_entry(&self.entries[position]) {
+            return Ok(id);
+        }
+        let fresh = self.fresh_id(rng);
+        self.entries[position].id = fresh;
+        self.tombstones.push(Tombstone {
+            id,
+            deleted_at: now_ms,
+        });
+        Ok(fresh)
     }
 
     fn recreate_tree(&mut self, root: EntryId, to: Placement, now_ms: i64, rng: &mut dyn Rng) {
@@ -487,7 +531,13 @@ impl Partition {
             .map(|entry| entry.id)
             .chain(rest.folders.iter().map(|folder| folder.id))
             .collect();
-        let known: HashSet<EntryId> = entry_order.iter().chain(&folder_order).copied().collect();
+        let in_view: HashSet<EntryId> = view
+            .entries
+            .iter()
+            .map(|entry| entry.id)
+            .chain(view.folders.iter().map(|folder| folder.id))
+            .filter(|id| !foreign.contains(id))
+            .collect();
         rest.entries.extend(
             view.entries
                 .into_iter()
@@ -515,16 +565,18 @@ impl Partition {
         if takes_unknown {
             rest.unknown_items = union(rest.unknown_items, view.unknown_items);
         }
-        rest.place_newcomers(&known, target, default);
+        rest.keep_in_target(&in_view, target, default);
         rest.forget_placements_of_missing_records();
         rest
     }
 }
 
 impl VaultData {
-    fn place_newcomers(
+    /// Places what the file of `target` holds in `target`, where it would not be kept there
+    /// anyway: what the file brought, and what another device moved out of its folder.
+    fn keep_in_target(
         &mut self,
-        known: &HashSet<EntryId>,
+        in_file: &HashSet<EntryId>,
         target: SyncId,
         default: Option<SyncId>,
     ) {
@@ -532,24 +584,30 @@ impl VaultData {
             data: self,
             default,
         };
-        let strays: Vec<EntryId> = self
+        let stray_folders: Vec<EntryId> = self
             .folders
             .iter()
-            .filter(|folder| {
-                !known.contains(&folder.id) && resolver.of_folder(folder.id) != Some(target)
-            })
             .map(|folder| folder.id)
-            .chain(
-                self.entries
-                    .iter()
-                    .filter(|entry| {
-                        !known.contains(&entry.id) && resolver.of_entry(entry) != Some(target)
-                    })
-                    .map(|entry| entry.id),
-            )
+            .filter(|id| in_file.contains(id) && resolver.of_folder(*id) != Some(target))
             .collect();
-        for id in strays {
+        for id in stray_folders {
             self.placements.insert(id, Placement::Target(target));
+        }
+        let resolver = Resolver {
+            data: self,
+            default,
+        };
+        let stray_entries: HashSet<EntryId> = self
+            .entries
+            .iter()
+            .filter(|entry| in_file.contains(&entry.id) && resolver.of_entry(entry) != Some(target))
+            .map(|entry| entry.id)
+            .collect();
+        for entry in &mut self.entries {
+            if stray_entries.contains(&entry.id) {
+                entry.folder = None;
+                self.placements.insert(entry.id, Placement::Target(target));
+            }
         }
     }
 }

@@ -193,14 +193,12 @@ describe("turning sync on", () => {
   });
 
   it("copies the secret, and says when the clipboard is emptied", async () => {
-    const { user } = await toPassword();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { user, api } = await toPassword();
     await choosePassword(user, PASSPHRASE);
 
     await click(user, "Copy secret");
 
-    expect(writeText).toHaveBeenCalledWith(SECRET);
+    expect(api.copySecret).toHaveBeenCalledWith(SECRET, 30);
     const status = await screen.findByRole("status");
     expect(status).toHaveTextContent("emptied in 30 seconds");
     expect(status).toHaveTextContent(/history .* may keep a copy/);
@@ -536,6 +534,24 @@ describe("sync turned on", () => {
     expect(await screen.findByLabelText("Sync secret")).toHaveTextContent(SECRET);
     expect(syncRevealSecret).toHaveBeenCalledWith("t1", "device pw");
     act(() => void vi.advanceTimersByTime(SECRET_VISIBLE_MS));
+    expect(screen.queryByText(SECRET)).not.toBeInTheDocument();
+  });
+
+  it("hides the sync secret after a minute although the screen keeps refreshing", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const syncRevealSecret = vi
+      .fn()
+      .mockResolvedValue({ sync_secret_text: SECRET, qr_svg: null });
+    open({ syncStatus: vi.fn().mockImplementation(async () => structuredClone(ON)), syncRevealSecret });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await choose(user, "Sync", "Show sync secret…");
+    await user.type(screen.getByLabelText("Device password"), "device pw{enter}");
+    await screen.findByLabelText("Sync secret");
+
+    for (let passed = 0; passed < SECRET_VISIBLE_MS; passed += 5_000) {
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+    }
+
     expect(screen.queryByText(SECRET)).not.toBeInTheDocument();
   });
 

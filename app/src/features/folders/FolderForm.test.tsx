@@ -203,6 +203,8 @@ describe("choosing where a folder is kept", () => {
     expect(await screen.findByLabelText("Keep in")).toHaveValue("p");
     await user.selectOptions(screen.getByLabelText("Keep in"), "w");
     await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.placeFolder).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Move" }));
     expect(api.editFolder).toHaveBeenCalled();
     expect(api.placeFolder).toHaveBeenCalledWith("f1", "w");
   });
@@ -212,6 +214,7 @@ describe("choosing where a folder is kept", () => {
     const { api, user } = open(kept, TWO_TARGETS);
     await user.selectOptions(await screen.findByLabelText("Keep in"), "This device only");
     await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Move" }));
     expect(api.placeFolder).toHaveBeenCalledWith("f1", null);
   });
 

@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/notice";
 import { ThemeSwitch } from "@/features/theme/ThemeSwitch";
 import type { Theme } from "@/features/theme/theme";
+import { UpdateSection } from "@/features/updates/UpdateSection";
 import { CredentialName } from "@/features/credentials/CredentialName";
 import { devicePasswordName } from "@/features/credentials/credential-names";
 import { useApi } from "@/ipc/api-context";
@@ -13,6 +14,7 @@ import type { BiometricStatus } from "@/ipc/client";
 import { describeError } from "@/ipc/error-message";
 
 import { ChangeDevicePassword } from "./ChangePasswordForm";
+import { DeleteVault } from "./DeleteVault";
 import {
   CLIPBOARD_CLEAR_OPTIONS,
   IDLE_LOCK_OPTIONS,
@@ -31,10 +33,13 @@ export function SettingsScreen({
   theme,
   onThemeChange,
   onClose,
+  onDeleted,
 }: {
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
   onClose: () => void;
+  /** The vault is gone; the app has to start over. */
+  onDeleted: () => void;
 }) {
   const api = useApi();
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -175,6 +180,10 @@ export function SettingsScreen({
           The what&apos;s-new dialog and any later ones. The notes stay under About either way.
         </p>
       </div>
+      <UpdateSection
+        checkOnStart={settings.checkForUpdates}
+        onCheckOnStart={(checkForUpdates) => void update({ ...settings, checkForUpdates })}
+      />
       {fetchAvailable && (
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
@@ -254,6 +263,7 @@ export function SettingsScreen({
         </div>
       )}
       <ChangeDevicePassword onChanged={() => void refreshBiometrics()} />
+      <DeleteVault onDeleted={onDeleted} />
       <ThemeSwitch theme={theme} onChange={onThemeChange} />
       {problem && (
         <Notice tone="error">

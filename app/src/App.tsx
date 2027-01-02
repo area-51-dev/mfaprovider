@@ -1,6 +1,7 @@
 import { OpenVault } from "@/features/session/OpenVault";
 import { SessionGate } from "@/features/session/SessionGate";
 import { useTheme } from "@/features/theme/useTheme";
+import { UpdateNotice } from "@/features/updates/UpdateNotice";
 import { WhatsNew } from "@/features/whats-new/WhatsNew";
 
 export function App() {
@@ -11,6 +12,7 @@ export function App() {
         <h1 className="text-xl font-semibold">MFA Provider</h1>
       </header>
       <main className="flex-1">
+        <UpdateNotice />
         <WhatsNew />
         <SessionGate>
           {({ lock }) => (

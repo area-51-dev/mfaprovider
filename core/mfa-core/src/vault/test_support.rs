@@ -1,8 +1,31 @@
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
+use std::sync::OnceLock;
+use std::time::Instant;
+
 use ciborium::Value;
 
 use super::model::{Entry, EntryId, Extra, Folder, Tombstone, VaultData};
 use crate::otp::Params;
 use crate::secret::Secret;
+
+/// A strong password made while the test runs, new at every call, so that the source holds none.
+pub(crate) fn fresh_password() -> String {
+    let random = || RandomState::new().hash_one(Instant::now());
+    format!("{:016x}-{:016x}", random(), random())
+}
+
+/// The password of the test vaults, the same for the whole run.
+pub(crate) fn password() -> &'static str {
+    static PASSWORD: OnceLock<String> = OnceLock::new();
+    PASSWORD.get_or_init(fresh_password)
+}
+
+/// What a test changes the password to, the same for the whole run.
+pub(crate) fn new_password() -> &'static str {
+    static NEW: OnceLock<String> = OnceLock::new();
+    NEW.get_or_init(fresh_password)
+}
 
 pub(crate) fn id(last: u8) -> EntryId {
     let mut bytes = [0xa0_u8; 16];

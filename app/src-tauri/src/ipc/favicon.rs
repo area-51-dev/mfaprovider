@@ -109,9 +109,24 @@ fn next_url(from: &Url, response: &mut reqwest::Response) -> Result<Url, IpcErro
     Ok(next)
 }
 
+/// A client that goes to `addrs` for `host` and nowhere else: no proxy, which would resolve the
+/// name itself, and no redirect.
+#[cfg(desktop)]
+fn pinned_client(host: &str, addrs: &[std::net::SocketAddr]) -> Result<reqwest::Client, IpcError> {
+    reqwest::Client::builder()
+        .resolve_to_addrs(host, addrs)
+        .no_proxy()
+        .timeout(TOTAL_TIMEOUT)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .user_agent(USER_AGENT)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| IpcError::invalid_input("the request could not be made"))
+}
+
 /// Resolves the host here, keeps only the public answers and pins them into the client, so
-/// the request cannot be pointed anywhere else later. No system proxy is configured, so the
-/// pinning holds for the whole connection.
+/// the request cannot be pointed anywhere else later. Proxies are turned off, since a proxy
+/// would resolve the name itself and the pinning would not hold.
 #[cfg(desktop)]
 async fn get_pinned(url: &Url) -> Result<reqwest::Response, IpcError> {
     let host = url
@@ -121,14 +136,7 @@ async fn get_pinned(url: &Url) -> Result<reqwest::Response, IpcError> {
         .port_or_known_default()
         .ok_or_else(|| IpcError::invalid_input("the website has no port"))?;
     let addrs = resolve_public(host, port).await?;
-    let client = reqwest::Client::builder()
-        .resolve_to_addrs(host, &addrs)
-        .timeout(TOTAL_TIMEOUT)
-        .connect_timeout(CONNECT_TIMEOUT)
-        .user_agent(USER_AGENT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| IpcError::invalid_input("the request could not be made"))?;
+    let client = pinned_client(host, &addrs)?;
     client
         .get(url.clone())
         .send()
@@ -338,5 +346,53 @@ mod tests {
             );
         }
         assert!(is_public("::ffff:8.8.8.8".parse().unwrap()));
+    }
+
+    #[cfg(desktop)]
+    const PROXY_PROBE: &str = "MFA_PROXY_PROBE_PORT";
+
+    /// Runs itself in a second process with a proxy variable set, as setting one in this process
+    /// would affect every other test.
+    #[cfg(desktop)]
+    #[test]
+    fn a_proxy_from_the_environment_is_not_used() {
+        use std::io::{Read as _, Write as _};
+
+        if let Ok(port) = std::env::var(PROXY_PROBE) {
+            let addr = format!("127.0.0.1:{port}").parse().unwrap();
+            let client = pinned_client("icons.invalid", &[addr]).unwrap();
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let url = format!("http://icons.invalid:{port}/");
+            runtime
+                .block_on(async move { client.get(url).send().await })
+                .unwrap();
+            return;
+        }
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        let answering = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let mut request = [0_u8; 1024];
+            let _ = stream.read(&mut request).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n")
+                .unwrap();
+        });
+        let name = std::thread::current().name().unwrap().to_owned();
+
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &name])
+            .env(PROXY_PROBE, port.to_string())
+            // Nothing listens there, so a request through it fails.
+            .env("HTTP_PROXY", "http://127.0.0.1:9")
+            .env_remove("NO_PROXY")
+            .status()
+            .unwrap();
+
+        assert!(status.success());
+        answering.join().unwrap();
     }
 }

@@ -7,11 +7,8 @@ import { describeError } from "@/ipc/error-message";
 import type { FileFingerprintView } from "@/ipc/generated/FileFingerprintView";
 import type { SyncTargetView } from "@/ipc/generated/SyncTargetView";
 
+import { describeFingerprint } from "./fingerprint";
 import { Problem } from "./Problem";
-
-export function describeFingerprint({ fingerprint, size_bytes }: FileFingerprintView): string {
-  return `${fingerprint}, ${size_bytes.toLocaleString("en")} bytes`;
-}
 
 /**
  * Shows what identifies the sync file this device reads, for comparing with another device

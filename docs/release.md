@@ -18,6 +18,15 @@ Done by the person who owns the app, once, and the key is kept offline. **If thi
    The jobs that build the app never see these. The `sign` job runs nothing but the Android SDK's `apksigner` and the JDK's `jarsigner`.
 4. Protect the release tags and the rest of the repository as described in [repository-settings.md](repository-settings.md) (tag ruleset for `v*`, branch rules for `main`, Actions permissions, secret scanning, CodeQL). A tag starts a release build and unlocks the signing key, so who can push one matters most.
 
+## One-time setup: the update key
+Installed apps on computers only run an update signed with this key (ADR-0061). Until
+`app/src-tauri/update-key.pub` holds its public half, they only link to the downloads page.
+1. In `app/`: `pnpm tauri signer generate -w <a folder outside the repository>/mfa-update.key`, with a password.
+2. Back up the key file and the password offline. **If they are lost, installed copies cannot update themselves.**
+3. In the `release` Environment add the secrets `UPDATE_SIGNING_KEY` (the content of `mfa-update.key`) and `UPDATE_SIGNING_KEY_PASSWORD`.
+4. Put the content of `mfa-update.key.pub` into `app/src-tauri/update-key.pub` and commit it.
+5. The first version built with it has to be installed by hand.
+
 ## Each release
 1. All tasks of the release are done; `scripts/check.sh` is green; CI on `main` is green. The release workflow checks the last part itself: it refuses a tag that is not on `main` or whose commit has no successful CI run, so no release is built from untested code.
 2. Set the version in `app/src-tauri/tauri.conf.json` and add its section to `CHANGELOG.md` (`## [x.y.z] - date`). The workflow refuses a tag that does not match both.

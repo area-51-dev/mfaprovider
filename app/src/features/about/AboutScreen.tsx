@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/notice";
 import { useApi } from "@/ipc/api-context";
 import { describeError } from "@/ipc/error-message";
+import { LinuxPreviewNotice } from "@/features/updates/LinuxPreviewNotice";
 import { notesFor, whatsNewVersions } from "@/features/whats-new/whats-new";
 
 import { ThirdPartyNotices } from "./ThirdPartyNotices";
@@ -60,6 +61,7 @@ export function AboutScreen() {
       </div>
       <div aria-label="What's new" className="flex flex-col gap-1">
         <h3 className="text-sm font-semibold">What's new</h3>
+        <LinuxPreviewNotice />
         {whatsNewVersions().map((released, index) => (
           <details key={released} open={index === 0} className="text-sm">
             <summary className="cursor-pointer">{released}</summary>

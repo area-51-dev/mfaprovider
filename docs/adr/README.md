@@ -55,6 +55,11 @@
 | [0053](0053-multiple-vaults.md) | Multiple vaults in one app, each with its own password; the app lists them, a general password gates the list | proposed |
 | [0054](0054-merge-folder-group.md) | Merging a group of same-named folders in one go: the merge screen shows all of them and one merge leaves one | proposed |
 | [0055](0055-duplicate-card-marks.md) | Marking duplicates on their cards, and filtering by the same code | proposed |
-| [0056](0056-opt-in-update-check.md) | An opt-in update check: desktop in-app behind a setting, browser link elsewhere; no network permission on Android | proposed |
+| [0056](0056-opt-in-update-check.md) | An opt-in update check: desktop in-app behind a setting, browser link elsewhere; no network permission on Android | accepted |
 | [0057](0057-account-icons.md) | Account and folder icons: uploads, plus an opt-in desktop-only fetch of the entry's own site favicon; nothing from a third party | accepted |
 | [0058](0058-android-icon-fetch-and-internet-permission.md) | Android icon fetching would need the INTERNET permission, which is not a per-use choice; keep phones offline or accept the capability | proposed |
+| [0059](0059-records-that-change-sync-target.md) | What happens to an account that changes sync target, and to the contents of a deleted folder | accepted |
+| [0060](0060-tauri-3-alpha.md) | Build on the Tauri 3 alpha to clear the GTK advisories; Linux is marked a preview | accepted |
+| [0061](0061-in-place-updates.md) | In-place updates on computers: signed packages, only after confirmation | accepted |
+| [0062](0062-copy-from-native-code.md) | Codes and secrets are copied and cleared by native code | accepted |
+| [0063](0063-delete-vault.md) | Deleting the vault removes this device's data only | accepted |

@@ -215,12 +215,25 @@ impl From<RoundOutcome> for SyncRoundView {
     }
 }
 
+/// What deleting the vault would take with it.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct DeletePreviewView {
+    pub accounts: u32,
+    /// Accounts that are in no sync file.
+    pub only_here: u32,
+    /// The names of the syncs, whose secrets are stored in the vault.
+    pub syncs: Vec<String>,
+}
+
 /// What else a device password change did.
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 pub struct PasswordChangeView {
     /// Biometric unlock was on. Its wrap held the old vault key, so it is off now (ADR-0027).
     pub biometric_turned_off: bool,
+    /// Copies of the vault from before could not be deleted; they open with the old password.
+    pub old_copies_left: bool,
 }
 
 /// What a second device or the recovery sheet needs. With the sync password and the file it

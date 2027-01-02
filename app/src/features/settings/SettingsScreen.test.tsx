@@ -20,7 +20,7 @@ function open(setIdleLock = vi.fn().mockResolvedValue(undefined)) {
   const onClose = vi.fn();
   render(
     <ApiContext.Provider value={api}>
-      <SettingsScreen theme="system" onThemeChange={onThemeChange} onClose={onClose} />
+      <SettingsScreen theme="system" onThemeChange={onThemeChange} onDeleted={() => undefined} onClose={onClose} />
     </ApiContext.Provider>,
   );
   return { api, onThemeChange, onClose };
@@ -34,7 +34,7 @@ describe("SettingsScreen biometrics", () => {
     const api = fakeApi({ biometricStatus, ...extra });
     render(
       <ApiContext.Provider value={api}>
-        <SettingsScreen theme="system" onThemeChange={vi.fn()} onClose={vi.fn()} />
+        <SettingsScreen theme="system" onThemeChange={vi.fn()} onDeleted={() => undefined} onClose={vi.fn()} />
       </ApiContext.Provider>,
     );
     return api;
@@ -113,7 +113,7 @@ describe("SettingsScreen icon fetch", () => {
     const api = fakeApi({ faviconFetchAvailable: vi.fn().mockResolvedValue(available) });
     render(
       <ApiContext.Provider value={api}>
-        <SettingsScreen theme="system" onThemeChange={vi.fn()} onClose={vi.fn()} />
+        <SettingsScreen theme="system" onThemeChange={vi.fn()} onDeleted={() => undefined} onClose={vi.fn()} />
       </ApiContext.Provider>,
     );
     return api;

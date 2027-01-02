@@ -17,6 +17,7 @@ import type {
 import { describeError } from "@/ipc/error-message";
 import { STORED_ICON_MIME } from "@/lib/icon";
 import { loadSettings } from "@/features/settings/settings";
+import { useMoveConfirmation } from "@/features/sync/useMoveConfirmation";
 
 import { RevealSecret } from "./RevealSecret";
 import {
@@ -93,6 +94,7 @@ function FormBody({
   const [showSecret, setShowSecret] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { confirmMove, moveDialog } = useMoveConfirmation();
   const [confirmingDelete, setConfirmingDelete] = useState(startWith === "delete");
   const [duplicate, setDuplicate] = useState<DuplicateView | null>(null);
   const [folderId, setFolderId] = useState<string | null>(entry?.folder_id ?? null);
@@ -189,6 +191,24 @@ function FormBody({
     }
   }
 
+  async function saveChanges(edited: EntryView) {
+    const moving = folderId !== edited.folder_id;
+    try {
+      if (moving && !(await confirmMove([edited.id], folderId))) {
+        return;
+      }
+    } catch (error) {
+      setProblem(describeError(error));
+      return;
+    }
+    await perform(async () => {
+      await api.editEntry(edited.id, toChangesRequest(baseline, values, supported));
+      if (moving) {
+        await api.putEntryInFolder(edited.id, folderId);
+      }
+    });
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     const found = formProblem(values, type, adding && !draft);
@@ -197,12 +217,7 @@ function FormBody({
       return;
     }
     if (entry) {
-      void perform(async () => {
-        await api.editEntry(entry.id, toChangesRequest(baseline, values, supported));
-        if (folderId !== entry.folder_id) {
-          await api.putEntryInFolder(entry.id, folderId);
-        }
-      });
+      void saveChanges(entry);
     } else if (duplicate === null) {
       void addUnlessDuplicate();
     } else {
@@ -393,6 +408,7 @@ function FormBody({
           </div>
         )}
       </form>
+      {moveDialog}
       {entry && <RevealSecret entryId={entry.id} startAsking={startWith === "reveal"} />}
     </div>
   );

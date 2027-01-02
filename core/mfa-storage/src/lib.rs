@@ -4,6 +4,8 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use mfa_core::vault::{Storage, StorageError};
 
@@ -33,6 +35,13 @@ pub struct FileStorage {
     path: PathBuf,
 }
 
+/// Numbers the writes, so that two writers, in this process or another, never share a temporary
+/// file.
+static WRITES: AtomicU64 = AtomicU64::new(0);
+
+/// A temporary file this old was left by a crash; no write takes as long.
+const LEFTOVER_AGE: Duration = Duration::from_secs(60);
+
 impl FileStorage {
     #[must_use]
     pub fn new(path: impl Into<PathBuf>) -> Self {
@@ -58,8 +67,40 @@ impl FileStorage {
             .file_name()
             .ok_or_else(|| StorageError::new("the vault path has no file name"))?
             .to_os_string();
-        name.push(".tmp");
+        let write = WRITES.fetch_add(1, Ordering::Relaxed);
+        name.push(format!(".{}-{write}.tmp", std::process::id()));
         Ok(self.path.with_file_name(name))
+    }
+}
+
+impl FileStorage {
+    /// Removes temporary files that crashed writes left behind. The write has succeeded by
+    /// then, so a file that cannot be removed is left for the next one.
+    fn remove_leftovers(&self) {
+        let Ok((directory, prefix)) = self.copy_pattern() else {
+            return;
+        };
+        let Ok(entries) = fs::read_dir(directory) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_temporary = Path::new(&name)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("tmp"));
+            if !name.starts_with(&prefix) || !is_temporary {
+                continue;
+            }
+            // Versions before this one wrote `<name>.tmp`, which no writer uses any more.
+            let old_name = name == format!("{prefix}tmp");
+            let stale = entry
+                .metadata()
+                .and_then(|found| found.modified())
+                .is_ok_and(|at| at.elapsed().is_ok_and(|age| age > LEFTOVER_AGE));
+            if old_name || stale {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     }
 }
 
@@ -91,6 +132,7 @@ impl Storage for FileStorage {
             let _ = fs::remove_file(&temp);
             return Err(failure(&error));
         }
+        self.remove_leftovers();
         Ok(())
     }
 
@@ -111,6 +153,31 @@ impl Storage for FileStorage {
             Ok(_) => Ok(()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(error) => Err(failure(&error)),
+        }
+    }
+
+    /// The copies and temporary files go first: if one cannot be removed, the vault stays.
+    fn erase(&mut self) -> Result<(), StorageError> {
+        self.discard_copies()?;
+        let (directory, prefix) = self.copy_pattern()?;
+        let found = match fs::read_dir(&directory) {
+            Ok(found) => found,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(failure(&error)),
+        };
+        for entry in found {
+            let entry = entry.map_err(|error| failure(&error))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_temporary = Path::new(&name)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("tmp"));
+            if name.starts_with(&prefix) && is_temporary {
+                fs::remove_file(entry.path()).map_err(|error| failure(&error))?;
+            }
+        }
+        match fs::remove_file(&self.path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(failure(&error)),
+            _ => Ok(()),
         }
     }
 
@@ -353,6 +420,26 @@ mod tests {
         storage.write(b"good").unwrap();
         assert_eq!(storage.read().unwrap(), Some(b"good".to_vec()));
         assert_eq!(file_names(directory.path()), ["vault.mfa"]);
+    }
+
+    #[test]
+    fn a_write_removes_stale_temporary_files_and_leaves_a_fresh_one() {
+        let directory = tempfile::tempdir().unwrap();
+        let stale = directory.path().join("vault.mfa.1-0.tmp");
+        fs::write(&stale, b"left by a crash").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&stale)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - LEFTOVER_AGE * 2)
+            .unwrap();
+        fs::write(directory.path().join("vault.mfa.2-0.tmp"), b"being written").unwrap();
+
+        storage_in(directory.path()).write(b"good").unwrap();
+
+        let mut names = file_names(directory.path());
+        names.sort();
+        assert_eq!(names, ["vault.mfa", "vault.mfa.2-0.tmp"]);
     }
 
     #[test]

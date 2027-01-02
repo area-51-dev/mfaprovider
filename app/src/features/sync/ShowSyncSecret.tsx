@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/ipc/api-context";
@@ -24,13 +24,18 @@ export function ShowSyncSecret({
   const [phase, setPhase] = useState<Phase>({ kind: "asking" });
 
   const shown = phase.kind === "shown";
+  // Held aside: the screen passes a new `onClose` at every refresh, which must not restart the minute.
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
   useEffect(() => {
     if (!shown) {
       return;
     }
-    const timer = setTimeout(onClose, SECRET_VISIBLE_MS);
+    const timer = setTimeout(() => close.current(), SECRET_VISIBLE_MS);
     return () => clearTimeout(timer);
-  }, [shown, onClose]);
+  }, [shown]);
 
   switch (phase.kind) {
     case "asking":

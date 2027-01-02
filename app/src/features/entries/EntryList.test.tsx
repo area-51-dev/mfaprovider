@@ -106,7 +106,7 @@ describe("EntryList", () => {
   it("reports a refused copy", async () => {
     show([github], {}, vi.fn().mockRejectedValue(new Error("denied")));
     await userEvent.click(await screen.findByRole("button", { name: /Copy code for GitHub/ }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Something went wrong.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
   });
 
   it("searches by issuer, account and tag", async () => {
@@ -192,7 +192,7 @@ describe("EntryList", () => {
     document.elementFromPoint = vi.fn(() => target);
     fireEvent.pointerDown(handle, { clientX: 1, clientY: 1, pointerId: 1 });
     fireEvent.pointerUp(handle, { clientX: 2, clientY: 2, pointerId: 1 });
-    expect(await screen.findByRole("status")).toHaveTextContent(/could not be read or written/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be read or written/);
     expect(screen.getByText(/GitHub/)).toBeInTheDocument();
   });
 

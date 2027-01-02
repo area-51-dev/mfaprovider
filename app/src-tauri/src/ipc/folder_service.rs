@@ -13,6 +13,15 @@ use super::error::IpcError;
 use super::service::VaultService;
 use super::sync_service::{encode_target, parse_target};
 
+/// An account that a move would take to another sync; `None` is "this device only".
+#[derive(Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct SyncMoveView {
+    pub account: String,
+    pub from: Option<String>,
+    pub to: Option<String>,
+}
+
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 pub struct FolderView {
@@ -283,6 +292,37 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
             None => Placement::Local,
         };
         Ok(self.session.place_folder(parse_entry_id(id)?, placement)?)
+    }
+
+    /// Which of `entry_ids` would change sync if put in the folder (ADR-0059), so that the
+    /// user can be asked first.
+    pub fn sync_moves(
+        &mut self,
+        entry_ids: &[String],
+        folder_id: Option<&str>,
+    ) -> Result<Vec<SyncMoveView>, IpcError> {
+        self.require_unlocked()?;
+        let folder = folder_id.map(parse_entry_id).transpose()?;
+        let ids = entry_ids
+            .iter()
+            .map(|id| parse_entry_id(id))
+            .collect::<Result<Vec<_>, _>>()?;
+        let data = self.session.data()?;
+        let name = |target| data.sync_state(target).map(|sync| sync.name.clone());
+        Ok(data
+            .entries
+            .iter()
+            .filter(|entry| ids.contains(&entry.id))
+            .filter_map(|entry| {
+                let from = data.target_of_entry(entry);
+                let to = data.target_after_refile(entry, folder);
+                (from != to).then(|| SyncMoveView {
+                    account: format!("{} · {}", entry.issuer, entry.account),
+                    from: from.and_then(name),
+                    to: to.and_then(name),
+                })
+            })
+            .collect())
     }
 
     /// Puts an account in a folder, or takes it out with `None`.

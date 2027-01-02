@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use ciborium::Value;
 
 use super::container::{create, open};
+use super::entries::clean_icon_image;
 use super::entries::{EntryError, ImportOp};
 use super::error::VaultError;
 use super::folders::{check_look, clean_name, NewFolder};
@@ -292,6 +293,7 @@ impl VaultData {
             }
             clean_name(&new.name)?;
             check_look(&new.color, &new.icon)?;
+            clean_icon_image(new.icon_image.clone())?;
             if let Some(parent) = new.parent {
                 let known = self.folders.iter().any(|folder| folder.id == parent)
                     || claimed.contains(&parent);

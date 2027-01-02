@@ -5,6 +5,31 @@ All notable changes to this project are written here. The format follows
 version for a change that breaks what people rely on, a minor one for a new feature, a patch for a fix. The
 Android version code is derived from it (0.13.0 is 13000), so a version can never go down.
 
+## [0.19.0] - unreleased
+### Added
+- Settings: "Delete vault" removes this device's vault after the password; sync files are not touched (ADR-0063).
+
+### Fixed
+- A copied code or secret is cleared from the clipboard even when the app has lost the focus; copies are marked to stay out of clipboard history (ADR-0062).
+
+## [0.18.0] - unreleased
+### Added
+- Computers: the app can install an update itself after you confirm; it shows the notes, the file and its size, and only runs a package signed with the project's update key (ADR-0061). Needs that key; until then it links to the downloads page.
+- Phones installed from Google Play link to the app's page there.
+- Windows: the vault locks when the computer sleeps or the screen is locked.
+
+### Changed
+- Linux: the preview warning says what the risk is, and must be acknowledged once.
+
+## [0.17.0] - unreleased
+
+Fixes from a full code review (TASK-0091), and the update check.
+
+- **Moving between syncs:** an account moved to another sync, or into or out of "this device only", now leaves the old sync file, after a confirmation. Deleting a folder never changes where its accounts sync (ADR-0059).
+- **Update check (desktop):** at every start, on by default, with a Settings switch and a "Check for updates" button. Nothing is downloaded by itself (ADR-0056).
+- **Tauri 3 (alpha):** the app is now built on a pre-release of Tauri 3, which fixes the `glib` advisory. The Linux build says it is a preview (ADR-0060).
+- **Fixed:** a shown sync secret never hid itself; the icon fetch could go through a proxy; merging folders could drop an account that differed only in website or picture; failures showed as successes. Also: a password change that worked could be reported as failed; so could a phone sync write; two writers could share a temporary file; import "Replace" dropped notes, tags and website; the duplicate check restarted every second.
+
 ## [0.16.0] - unreleased
 
 Icons for accounts and folders, and the app's first opt-in network path (TASK-0088, ADR-0057).

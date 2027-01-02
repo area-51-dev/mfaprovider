@@ -198,7 +198,9 @@ pub(super) fn decode_shared(bytes: &[u8]) -> Result<(u64, VaultData), VaultError
         .ok_or_else(|| invalid("`revision` must be 1 or more"))?;
     let mut vault = Fields::parse(fields.take("vault")?, "vault")?;
     migrate::upgrade(version, &mut vault.0)?;
-    if vault.0.contains_key(SYNC_KEY) || vault.0.contains_key(PLACEMENTS_KEY) {
+    // What belongs to one device never comes out of a shared file.
+    let own = [SYNC_KEY, PLACEMENTS_KEY, HISTORY_KEY];
+    if own.iter().any(|key| vault.0.contains_key(*key)) {
         return Err(invalid(
             "a sync file must not hold a device's sync settings",
         ));

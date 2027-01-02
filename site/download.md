@@ -37,6 +37,9 @@ Install it in the phone's main profile, not in a work profile or a private space
 The app asks for the camera only to scan QR codes. It has no network permission at all.
 
 ## Linux
+> **The Linux version is a preview.** It is built on a pre-release of Tauri 3, and has had less testing than the Windows and Android versions. Keep another way to sign in to your accounts.
+{: .warning }
+
 Pick the file for your system from the release:
 
 | System | File | Install |

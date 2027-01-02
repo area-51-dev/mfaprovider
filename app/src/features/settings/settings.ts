@@ -10,6 +10,8 @@ export interface Settings {
   showUpdateNotices: boolean;
   /** Website icons are fetched only on request and only when this is on (desktop builds; ADR-0057). */
   fetchFavicons: boolean;
+  /** Ask at every start whether a newer release exists (desktop builds; ADR-0056). */
+  checkForUpdates: boolean;
 }
 
 export const IDLE_LOCK_OPTIONS: (number | null)[] = [1, 5, 15, 30, null];
@@ -22,6 +24,7 @@ export const DEFAULT_SETTINGS: Settings = {
   twoColumns: false,
   showUpdateNotices: true,
   fetchFavicons: false,
+  checkForUpdates: true,
 };
 
 const STORAGE_KEY = "mfa-settings";
@@ -46,6 +49,10 @@ export function parseSettings(raw: unknown): Settings {
       typeof candidate.fetchFavicons === "boolean"
         ? candidate.fetchFavicons
         : DEFAULT_SETTINGS.fetchFavicons,
+    checkForUpdates:
+      typeof candidate.checkForUpdates === "boolean"
+        ? candidate.checkForUpdates
+        : DEFAULT_SETTINGS.checkForUpdates,
   };
 }
 
