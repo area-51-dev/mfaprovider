@@ -15,7 +15,7 @@ No account stays in, drops silently out of, or enters a sync file against where 
 - [x] Deleting a folder never changes which target its contents are in
 - [x] A second device sees the move; nothing reappears after later rounds
 - [x] A move that changes where something syncs asks for confirmation (edit form, drag, bulk move)
-- [ ] Written cleanup steps for the user's own data, tried on two test vaults
+- [x] Written cleanup steps for the user's own data, tried on two test vaults
 
 ## Decisions & notes (append-only, dated)
 - 2027-01-02: Planned from the TASK-0091 review. Own minor version when finished.
@@ -38,11 +38,29 @@ No account stays in, drops silently out of, or enters a sync file against where 
    accounts inside folders, then recreate the sync files from a checked vault, after an export.
 8. `docs/sync.md` and the move/delete texts in the UI say what happens.
 
+## Cleanup of existing data
+Tried in core on two test devices (`a_fresh_sync_file_clears_what_the_old_move_left_behind`), not
+yet in the app's screens. A leftover is a record still in a sync file although the account is shown
+in a folder that does not use that file.
+
+1. Install 0.17.0 or later on every device first. An older version repeats the mistake.
+2. On the computer, let sync finish, then make an encrypted export and keep it until the end.
+3. Check that each folder shows the accounts it should hold.
+4. For each sync target: Sync, **Turn on sync…**, with a new file and a new name.
+5. For each folder that used the old target, set **Keep in** to the new one and confirm.
+6. Do the same for top-level accounts that used the old target.
+7. Turn off the old target with **Keep them on this device only**.
+8. On the phone: **Join an existing sync file…** with the new secret, then turn off the old target
+   with **Remove them from this device**.
+9. Compare the accounts on both devices, then delete the old sync files and the export.
+
 ## Progress log (append-only, dated)
 - 2027-01-02: Task created with the plan; no code changed.
 - 2027-01-02: Implemented and tested, not committed. Also found and fixed: a second device re-homed a synced
   account that another device took out of its folder (`keep_in_target`).
 
+- 2027-01-02: Cleanup steps written and tried in core.
+
 ## Next step
-Write the cleanup steps and try them on two test vaults; the user tries the dialog in the app;
+The user follows the cleanup steps and tries the dialog in the app;
 then bump the minor version.

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_SETTINGS } from "@/features/settings/settings";
 
@@ -52,5 +52,29 @@ describe("the what's-new dialog", () => {
     render(<WhatsNew />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(window.localStorage.getItem(SEEN_KEY)).toBeNull();
+  });
+});
+describe("the Linux preview warning in the dialog", () => {
+  beforeEach(() => {
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("is shown even with notices off, and only agreeing closes it for good", async () => {
+    turnNoticesOff();
+    const user = userEvent.setup();
+    const first = render(<WhatsNew />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("alpha (pre-release) of Tauri 3");
+
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "I understand" }));
+    first.unmount();
+
+    render(<WhatsNew />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

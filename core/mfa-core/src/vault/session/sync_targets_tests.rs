@@ -757,3 +757,55 @@ fn another_device_keeps_what_leaves_a_folder_in_the_target_it_came_from() {
     assert_ne!(data.default_target(), Some(work_there));
     assert_eq!(data.default_target(), Some(own));
 }
+
+/// The cleanup written in TASK-0092, from the state the old move left behind.
+#[test]
+fn a_fresh_sync_file_clears_what_the_old_move_left_behind() {
+    let mut s = setup();
+    let here = kept_here(&mut s);
+    s.device.add("leftover");
+    s.device.add("wanted");
+    s.sync_both();
+    let mut second = device(2, &s.clock);
+    let secret = s
+        .device
+        .session
+        .reveal_sync_secret(s.private, &s.device.password)
+        .unwrap();
+    second.join(&mut s.private_file, &secret);
+    let old_there = second.session.only();
+    // What the old version did: the account changed folder and nothing else.
+    let id = s.device.id_of("leftover");
+    s.device
+        .session
+        .try_edit(|data| data.put_entry_in_folder(id, Some(here), 0))
+        .unwrap();
+    s.sync_both();
+    s.assert_files(&["leftover", "wanted"], &[]);
+
+    let (mut fresh_file, fresh_secret) = s.device.turn_on_more("Fresh", "fresh/vault.mfasync");
+    let fresh = s.device.session.data().unwrap().syncs[2].sync_id;
+    let folder = s.device.make_folder("Synced");
+    s.device
+        .session
+        .place_folder(folder, Placement::Target(fresh))
+        .unwrap();
+    let folder = s.device.session.data().unwrap().folders.last().unwrap().id;
+    let wanted = s.device.id_of("wanted");
+    s.clock.advance_secs(1);
+    s.device
+        .session
+        .put_entry_in_folder(wanted, Some(folder))
+        .unwrap();
+    s.device.sync_target(fresh, &mut fresh_file);
+    s.device.sync_target(s.private, &mut s.private_file);
+
+    assert_eq!(s.device.accounts_in(fresh, &fresh_file), ["wanted"]);
+    second.sync_target(old_there, &mut s.private_file);
+    second.join_with(&mut fresh_file, &fresh_secret, "fresh/vault.mfasync");
+    second
+        .session
+        .disable_sync(old_there, &second.password, LeaveRecords::Remove)
+        .unwrap();
+    assert_eq!(second.names(), ["wanted"]);
+}
