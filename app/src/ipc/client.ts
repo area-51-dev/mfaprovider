@@ -33,6 +33,7 @@ import type { PasswordStrengthView } from "./generated/PasswordStrengthView";
 import type { RevealedSecret } from "./generated/RevealedSecret";
 import type { RevealedSyncSecret } from "./generated/RevealedSyncSecret";
 import type { SyncMoveView } from "./generated/SyncMoveView";
+import type { DeletePreviewView } from "./generated/DeletePreviewView";
 import type { UpdateView } from "./generated/UpdateView";
 import type { SyncFilePurpose } from "./generated/SyncFilePurpose";
 import type { SyncJoinPreview } from "./generated/SyncJoinPreview";
@@ -171,6 +172,10 @@ export const ipc = {
   openProjectPage: () => call<void>("open_project_page"),
   openReleasesPage: () => call<void>("open_releases_page"),
   checkForUpdate: () => call<UpdateView>("check_for_update"),
+  copySecret: (text: string, clearAfterSeconds: number) =>
+    call<void>("copy_secret", { text, clearAfterSeconds }),
+  deletePreview: () => call<DeletePreviewView>("delete_preview"),
+  deleteVault: (password: string) => call<void>("delete_vault", { password }),
   installUpdate: (version: string, onPercent: (percent: number) => void) => {
     const onProgress = new Channel<number>();
     onProgress.onmessage = onPercent;

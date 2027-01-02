@@ -17,7 +17,6 @@ import { cn } from "@/lib/utils";
 
 import { loadSettings } from "@/features/settings/settings";
 
-import { copyWithAutoClear } from "./clipboard";
 import { DROP_ATTRIBUTE, useEntryDrag } from "./drag";
 import type { StartWith } from "./EntryForm";
 import { EntryRow } from "./EntryRow";
@@ -26,10 +25,6 @@ import { type Doomed, LookAlikesNotice } from "./LookAlikesNotice";
 import { SelectionBar } from "./SelectionBar";
 import { useMoveConfirmation } from "@/features/sync/useMoveConfirmation";
 import { useEntries } from "./useEntries";
-
-function copyWithConfiguredDelay(text: string): Promise<void> {
-  return copyWithAutoClear(text, loadSettings().clipboardClearSeconds * 1000);
-}
 
 function deletedMessage(accounts: number, folders: number): string {
   const counted = (count: number, noun: string) => count + ' ' + noun + (count === 1 ? '' : 's');
@@ -45,7 +40,7 @@ export type OpenFolder = [id: string | null, set: (id: string | null) => void];
 export function EntryList({
   onEdit,
   onEditFolder,
-  copy = copyWithConfiguredDelay,
+  copy,
   openFolder,
 }: {
   onEdit: (entry: EntryView, startWith?: StartWith) => void;
@@ -56,6 +51,8 @@ export function EntryList({
   openFolder?: OpenFolder;
 }) {
   const api = useApi();
+  const copyCode =
+    copy ?? ((text: string) => api.copySecret(text, loadSettings().clipboardClearSeconds));
   const { entries, folders, error, reload } = useEntries();
   const targets = useSyncTargets();
   const keptIn = (folder: FolderView) => {
@@ -296,7 +293,7 @@ export function EntryList({
               ? undefined
               : () => move([entry.id], null, `Moved out of ${folderOf(entry)}.`)
           }
-          onCopy={(code) => void run(() => copy(code), "Code copied. It will be cleared shortly.")}
+          onCopy={(code) => void run(() => copyCode(code), "Code copied. It will be cleared shortly.")}
           onNextCode={() => void run(() => api.advanceCounter(entry.id))}
           onEdit={(startWith) => onEdit(entry, startWith)}
           dropHere={overEntry === entry.id && drag?.entryId !== entry.id}

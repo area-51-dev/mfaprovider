@@ -1,8 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { EntryView } from "@/ipc/client";
 
-import { copyWithAutoClear } from "./clipboard";
 import { allTags, filterEntries } from "./filter";
 import { formatCode } from "./format";
 
@@ -71,62 +70,5 @@ describe("formatCode", () => {
   it("leaves other codes alone", () => {
     expect(formatCode("K7P2N")).toBe("K7P2N");
     expect(formatCode("1234567")).toBe("1234567");
-  });
-});
-
-describe("copyWithAutoClear", () => {
-  const writeText = vi.fn();
-  const readText = vi.fn();
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-    writeText.mockReset().mockResolvedValue(undefined);
-    readText.mockReset();
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText, readText },
-      configurable: true,
-    });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("copies right away and clears after the delay", async () => {
-    readText.mockResolvedValue("123456");
-    await copyWithAutoClear("123456", 1000);
-    expect(writeText).toHaveBeenLastCalledWith("123456");
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(writeText).toHaveBeenLastCalledWith("");
-  });
-
-  it("leaves the clipboard alone if the user copied something else meanwhile", async () => {
-    readText.mockResolvedValue("something the user copied");
-    await copyWithAutoClear("123456", 1000);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(writeText).toHaveBeenCalledTimes(1);
-  });
-
-  it("clears anyway when the clipboard cannot be read", async () => {
-    readText.mockRejectedValue(new Error("denied"));
-    await copyWithAutoClear("123456", 1000);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(writeText).toHaveBeenLastCalledWith("");
-  });
-
-  it("a newer copy restarts the clock instead of being cleared early", async () => {
-    readText.mockImplementation(() => Promise.resolve(writeText.mock.calls.at(-1)?.[0]));
-    await copyWithAutoClear("111111", 1000);
-    await vi.advanceTimersByTimeAsync(600);
-    await copyWithAutoClear("222222", 1000);
-    await vi.advanceTimersByTimeAsync(600);
-    expect(writeText).toHaveBeenLastCalledWith("222222");
-    await vi.advanceTimersByTimeAsync(400);
-    expect(writeText).toHaveBeenLastCalledWith("");
-  });
-
-  it("reports a refused copy to the caller", async () => {
-    writeText.mockRejectedValue(new Error("no permission"));
-    await expect(copyWithAutoClear("123456", 1000)).rejects.toThrow("no permission");
   });
 });

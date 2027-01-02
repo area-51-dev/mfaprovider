@@ -5,6 +5,13 @@ All notable changes to this project are written here. The format follows
 version for a change that breaks what people rely on, a minor one for a new feature, a patch for a fix. The
 Android version code is derived from it (0.13.0 is 13000), so a version can never go down.
 
+## [0.19.0] - unreleased
+### Added
+- Settings: "Delete vault" removes this device's vault after the password; sync files are not touched (ADR-0063).
+
+### Fixed
+- A copied code or secret is cleared from the clipboard even when the app has lost the focus; copies are marked to stay out of clipboard history (ADR-0062).
+
 ## [0.18.0] - unreleased
 ### Added
 - Computers: the app can install an update itself after you confirm; it shows the notes, the file and its size, and only runs a package signed with the project's update key (ADR-0061). Needs that key; until then it links to the downloads page.

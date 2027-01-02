@@ -13,11 +13,11 @@ use zeroize::Zeroizing;
 use super::biometric_service;
 use super::device_settings::FileSettings;
 use super::dto::{
-    BiometricStatus, DraftEditsRequest, DraftView, DuplicateView, EntryChangesRequest, EntryView,
-    FileFingerprintView, ImportChoice, ImportFormatView, ImportPreview, ImportResult,
-    ImportSyncChoice, NewEntryRequest, OtpTypeView, PasswordChangeView, PasswordStrengthView,
-    RevealedSecret, RevealedSyncSecret, SyncFilePurpose, SyncJoinPreview, SyncRoundView,
-    SyncStatusView, VaultStatus,
+    BiometricStatus, DeletePreviewView, DraftEditsRequest, DraftView, DuplicateView,
+    EntryChangesRequest, EntryView, FileFingerprintView, ImportChoice, ImportFormatView,
+    ImportPreview, ImportResult, ImportSyncChoice, NewEntryRequest, OtpTypeView,
+    PasswordChangeView, PasswordStrengthView, RevealedSecret, RevealedSyncSecret, SyncFilePurpose,
+    SyncJoinPreview, SyncRoundView, SyncStatusView, VaultStatus,
 };
 use super::error::{IpcError, IpcErrorCode};
 use super::folder_service::{
@@ -129,8 +129,39 @@ pub async fn set_biometric_reprompt_days(
 }
 
 #[tauri::command]
-pub async fn lock(state: State<'_, AppState>) -> Result<(), IpcError> {
+pub async fn lock(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), IpcError> {
     state.service().lock();
+    crate::clipboard::clear(&app);
+    Ok(())
+}
+
+/// Copies a code or secret and clears it after `clear_after_seconds` (ADR-0062).
+#[tauri::command]
+pub async fn copy_secret(
+    app: tauri::AppHandle,
+    text: String,
+    clear_after_seconds: u32,
+) -> Result<(), IpcError> {
+    let clear_after = std::time::Duration::from_secs(u64::from(clear_after_seconds.max(1)));
+    crate::clipboard::copy(&app, zeroize::Zeroizing::new(text), clear_after)
+        .then_some(())
+        .ok_or_else(|| IpcError::invalid_input("the clipboard could not be written"))
+}
+
+#[tauri::command]
+pub async fn delete_preview(state: State<'_, AppState>) -> Result<DeletePreviewView, IpcError> {
+    state.service().delete_preview()
+}
+
+#[tauri::command]
+pub async fn delete_vault(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    password: String,
+) -> Result<(), IpcError> {
+    let password = zeroize::Zeroizing::new(password);
+    state.service().delete_vault(&password)?;
+    crate::clipboard::clear(&app);
     Ok(())
 }
 

@@ -42,6 +42,12 @@ pub trait Storage {
     /// # Errors
     /// If a copy could not be removed.
     fn discard_copies(&mut self) -> Result<(), StorageError>;
+
+    /// Removes the stored vault and every copy of it. Nothing stored is not an error.
+    ///
+    /// # Errors
+    /// If something could not be removed; removing again finishes the job.
+    fn erase(&mut self) -> Result<(), StorageError>;
 }
 
 #[derive(Default)]
@@ -113,6 +119,16 @@ impl Storage for MemoryStorage {
                 state.copies.push((label.to_owned(), bytes));
             }
         }
+        Ok(())
+    }
+
+    fn erase(&mut self) -> Result<(), StorageError> {
+        self.discard_copies()?;
+        let mut state = self.state();
+        if state.failing {
+            return Err(StorageError::new("injected failure"));
+        }
+        state.bytes = None;
         Ok(())
     }
 

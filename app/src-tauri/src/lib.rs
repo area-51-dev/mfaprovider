@@ -1,5 +1,6 @@
 #[cfg(windows)]
 mod browser_shortcuts;
+mod clipboard;
 mod device_code;
 mod documents;
 mod export_dialog;
@@ -105,7 +106,8 @@ pub fn run() {
         .plugin(keystore::init())
         .plugin(documents::init())
         .plugin(device_code::init())
-        .plugin(links::init());
+        .plugin(links::init())
+        .plugin(clipboard::init());
     #[cfg(desktop)]
     let builder = builder.plugin(
         tauri_plugin_updater::Builder::new()
@@ -122,6 +124,7 @@ pub fn run() {
                 biometric_provider(app),
                 document_access(app),
             ));
+            clipboard::manage(app.handle());
             spawn_idle_ticker(app.handle().clone());
             #[cfg(windows)]
             for window in app.webview_windows().values() {
@@ -163,6 +166,9 @@ pub fn run() {
             commands::open_releases_page,
             commands::check_for_update,
             commands::install_update,
+            commands::copy_secret,
+            commands::delete_preview,
+            commands::delete_vault,
             commands::list_folders,
             commands::add_folder,
             commands::edit_folder,
@@ -216,6 +222,12 @@ pub fn run() {
             commands::set_auto_sync,
             commands::sync_warnings_seen,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // A copied code must not outlive the app.
+            if matches!(event, tauri::RunEvent::Exit) {
+                clipboard::clear(app);
+            }
+        });
 }

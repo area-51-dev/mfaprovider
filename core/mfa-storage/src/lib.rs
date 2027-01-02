@@ -156,6 +156,31 @@ impl Storage for FileStorage {
         }
     }
 
+    /// The copies and temporary files go first: if one cannot be removed, the vault stays.
+    fn erase(&mut self) -> Result<(), StorageError> {
+        self.discard_copies()?;
+        let (directory, prefix) = self.copy_pattern()?;
+        let found = match fs::read_dir(&directory) {
+            Ok(found) => found,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(failure(&error)),
+        };
+        for entry in found {
+            let entry = entry.map_err(|error| failure(&error))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_temporary = Path::new(&name)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("tmp"));
+            if name.starts_with(&prefix) && is_temporary {
+                fs::remove_file(entry.path()).map_err(|error| failure(&error))?;
+            }
+        }
+        match fs::remove_file(&self.path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(failure(&error)),
+            _ => Ok(()),
+        }
+    }
+
     fn discard_copies(&mut self) -> Result<(), StorageError> {
         let (directory, prefix) = self.copy_pattern()?;
         let entries = match fs::read_dir(&directory) {

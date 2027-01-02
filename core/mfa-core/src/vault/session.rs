@@ -136,6 +136,19 @@ impl<S: Storage, C: Clock, R: Rng> VaultSession<S, C, R> {
         Ok(())
     }
 
+    /// Removes this device's vault for good, after the password is typed again. Sync files are
+    /// not touched, so nothing is deleted on other devices (ADR-0063).
+    ///
+    /// # Errors
+    /// [`SessionError::Locked`], a wrong password, or a storage failure; the session then stays
+    /// unlocked.
+    pub fn erase_vault(&mut self, password: &str) -> Result<(), SessionError> {
+        self.verify_password(password)?;
+        self.storage.erase()?;
+        self.unlocked = None;
+        Ok(())
+    }
+
     /// # Errors
     /// [`SessionError::NoVault`] if nothing is stored; [`VaultError::UnwrapFailed`] for a wrong
     /// password (indistinguishable from a damaged header). On error the session stays locked.
@@ -813,6 +826,21 @@ mod tests {
         let (mut session, storage, _) = created(LockPolicy::default());
         session.edit(|data| data.updated_at += 1).unwrap();
         assert_eq!(storage.copies(), vec![]);
+    }
+
+    #[test]
+    fn erasing_needs_the_password_and_leaves_no_vault() {
+        let (mut session, storage, _clock) = created(LockPolicy::default());
+
+        assert!(session.erase_vault("not the password").is_err());
+        assert!(storage.bytes().is_some());
+
+        session.erase_vault(PASSWORD).unwrap();
+
+        assert_eq!(storage.bytes(), None);
+        assert_eq!(storage.copies(), vec![]);
+        assert!(!session.is_unlocked());
+        assert!(!session.vault_exists().unwrap());
     }
 
     #[test]

@@ -21,6 +21,9 @@ allow = [
   "Zlib",
   "MPL-2.0",
   "CC0-1.0",
+  # The Boost licence of the Windows half of the clipboard library (ADR-0062). Permissive and
+  # compatible with the AGPL.
+  "BSL-1.0",
   # The Mozilla root certificates webpki-root-certs bundles, reached only by the
   # desktop-only favicon fetch's TLS (ADR-0057). A data license, permissive in use.
   "CDLA-Permissive-2.0",

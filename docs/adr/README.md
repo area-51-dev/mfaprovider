@@ -61,3 +61,5 @@
 | [0059](0059-records-that-change-sync-target.md) | What happens to an account that changes sync target, and to the contents of a deleted folder | accepted |
 | [0060](0060-tauri-3-alpha.md) | Build on the Tauri 3 alpha to clear the GTK advisories; Linux is marked a preview | accepted |
 | [0061](0061-in-place-updates.md) | In-place updates on computers: signed packages, only after confirmation | accepted |
+| [0062](0062-copy-from-native-code.md) | Codes and secrets are copied and cleared by native code | accepted |
+| [0063](0063-delete-vault.md) | Deleting the vault removes this device's data only | accepted |

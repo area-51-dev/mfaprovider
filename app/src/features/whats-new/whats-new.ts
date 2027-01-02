@@ -17,6 +17,10 @@ export const WHATS_NEW: Record<string, readonly string[]> = {
   "0.16.0": [
     "Give accounts and folders your own icons, and accounts a website.",
   ],
+  "0.19.0": [
+    "A copied code is now cleared from the clipboard even while you are in another app.",
+    "Settings can delete this device's vault. Your sync files are not touched.",
+  ],
   "0.18.0": [
     "On a computer the app can update itself: it shows what is new and what it would download, and does nothing until you agree.",
     "A phone installed from Google Play links to its page there.",

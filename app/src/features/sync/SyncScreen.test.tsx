@@ -193,14 +193,12 @@ describe("turning sync on", () => {
   });
 
   it("copies the secret, and says when the clipboard is emptied", async () => {
-    const { user } = await toPassword();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { user, api } = await toPassword();
     await choosePassword(user, PASSPHRASE);
 
     await click(user, "Copy secret");
 
-    expect(writeText).toHaveBeenCalledWith(SECRET);
+    expect(api.copySecret).toHaveBeenCalledWith(SECRET, 30);
     const status = await screen.findByRole("status");
     expect(status).toHaveTextContent("emptied in 30 seconds");
     expect(status).toHaveTextContent(/history .* may keep a copy/);
