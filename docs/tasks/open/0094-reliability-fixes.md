@@ -32,6 +32,8 @@ Operations that worked are reported as worked, and two writers cannot share a te
 - 2027-01-02: Task created with the plan; no code changed.
 - 2027-01-02: Done in 0.17.0, not committed. Stale temporary files (older than a minute) are removed after a
   write. Hardening item 4 of the plan is not done.
+- 2027-01-02: Item 4 done: both imports check website and image sizes before applying, and a
+  shared file with a history is refused. In 0.18.0.
 
 ## Next step
-Hardening item 4, then move to done.
+Move to done after the user has used 0.18.0.

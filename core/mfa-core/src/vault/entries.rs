@@ -254,6 +254,8 @@ impl VaultData {
                 ImportOp::Replace { id, with } => (*id, with, true),
             };
             definition.validate(registry)?;
+            clean_website(definition.website.clone())?;
+            clean_icon_image(definition.icon_image.clone())?;
             let in_use = self.position_of(id).is_ok() || self.tombstones.iter().any(|t| t.id == id);
             if must_exist && self.position_of(id).is_err() {
                 return Err(EntryError::NotFound(id));
@@ -1012,5 +1014,32 @@ mod tests {
         let tagged: Vec<_> = data.with_tag("mail").into_iter().map(|e| e.id).collect();
         assert_eq!(tagged, [id(1), id(2)]);
         assert_eq!(data.with_tag("missing").len(), 0);
+    }
+
+    #[test]
+    fn an_import_with_one_bad_website_or_image_changes_nothing() {
+        let bad_website = |new: &mut NewEntry| {
+            new.website = Some("x".repeat(MAX_WEBSITE_CHARS + 1));
+        };
+        let bad_image = |new: &mut NewEntry| new.icon_image = Some(vec![0; MAX_ICON_BYTES + 1]);
+        for spoil in [&bad_website as &dyn Fn(&mut NewEntry), &bad_image] {
+            let mut data = VaultData::empty(0);
+            let good = new_entry("Good", "me");
+            let mut bad = new_entry("Bad", "me");
+            spoil(&mut bad);
+            let ops = vec![
+                ImportOp::Add {
+                    id: id(1),
+                    new: good,
+                },
+                ImportOp::Add {
+                    id: id(2),
+                    new: bad,
+                },
+            ];
+
+            assert!(data.apply_import(ops, &registry(), 5).is_err());
+            assert_eq!(data.entries, Vec::new());
+        }
     }
 }
