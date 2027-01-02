@@ -8,6 +8,8 @@ pub mod ipc;
 mod keystore;
 mod links;
 pub mod platform;
+#[cfg(windows)]
+mod power;
 mod sync_dialog;
 #[cfg(any(windows, test))]
 mod text_menu;
@@ -125,6 +127,7 @@ pub fn run() {
             for window in app.webview_windows().values() {
                 browser_shortcuts::disable(window)?;
                 text_menu::limit_to_editing(window)?;
+                power::lock_on_suspend(window)?;
                 // Screenshots and screen sharing show a black window; a debug build stays visible.
                 window.set_content_protected(!cfg!(debug_assertions))?;
             }

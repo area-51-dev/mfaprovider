@@ -50,6 +50,8 @@ tokio = { version = "1", features = ["rt"] }
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows-core = "0.62"
+# Hears that the computer sleeps or the screen locks (TASK-0093).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_RemoteDesktop", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 # Reads the machine id for the device code (ADR-0021).
 winreg = "0.56"
 

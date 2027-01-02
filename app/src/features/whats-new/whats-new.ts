@@ -20,6 +20,7 @@ export const WHATS_NEW: Record<string, readonly string[]> = {
   "0.18.0": [
     "On a computer the app can update itself: it shows what is new and what it would download, and does nothing until you agree.",
     "A phone installed from Google Play links to its page there.",
+    "On Windows the app locks when the computer sleeps or you lock the screen.",
   ],
   "0.17.0": [
     "Moving accounts between syncs now moves them in the sync files too, and asks you first.",

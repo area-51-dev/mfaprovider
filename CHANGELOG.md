@@ -9,6 +9,7 @@ Android version code is derived from it (0.13.0 is 13000), so a version can neve
 ### Added
 - Computers: the app can install an update itself after you confirm; it shows the notes, the file and its size, and only runs a package signed with the project's update key (ADR-0061). Needs that key; until then it links to the downloads page.
 - Phones installed from Google Play link to the app's page there.
+- Windows: the vault locks when the computer sleeps or the screen is locked.
 
 ### Changed
 - Linux: the preview warning says what the risk is, and must be acknowledged once.

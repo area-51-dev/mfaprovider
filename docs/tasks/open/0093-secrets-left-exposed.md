@@ -13,8 +13,8 @@ The sync secret hides after a minute, the vault locks when the computer sleeps o
 - [x] `ShowSyncSecret` hides after 60 s while the Sync screen keeps refreshing (test with re-renders)
 - [x] The icon fetch ignores system and environment proxies (test with a proxy variable set)
 - [ ] Windows: sleep and session lock send `SystemEvent::Suspended`; tried by the user
-- [ ] Linux: done the same way, or the threat model says it is missing
-- [ ] Threat model updated
+- [x] Linux: done the same way, or the threat model says it is missing
+- [x] Threat model updated
 
 ## Decisions & notes (append-only, dated)
 - 2027-01-02: Planned from the TASK-0091 review. Own minor version when finished.
@@ -31,6 +31,8 @@ The sync secret hides after a minute, the vault locks when the computer sleeps o
 - 2027-01-02: Timer fixed with a test. `.no_proxy()` added; no test yet (it needs a proxy variable set in a
   separate process).
 - 2027-01-02: Proxy guard tested in a second process; the test fails without it.
+- 2027-01-02: Windows lock on suspend and session lock built (`power.rs`), in 0.18.0; not tried
+  by hand. Linux is recorded as missing in the threat model.
 
 ## Next step
-Lock on sleep (Windows first).
+The user tries Win+L and sleep.
