@@ -21,6 +21,12 @@ pub(crate) fn password() -> &'static str {
     PASSWORD.get_or_init(fresh_password)
 }
 
+/// What a test changes the password to, the same for the whole run.
+pub(crate) fn new_password() -> &'static str {
+    static NEW: OnceLock<String> = OnceLock::new();
+    NEW.get_or_init(fresh_password)
+}
+
 pub(crate) fn id(last: u8) -> EntryId {
     let mut bytes = [0xa0_u8; 16];
     bytes[15] = last;

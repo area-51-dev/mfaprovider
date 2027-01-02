@@ -1079,6 +1079,12 @@ pub(super) mod test_support {
         format!("{:016x}-{:016x}", random(), random())
     }
 
+    /// What a test changes the password to, the same for the whole run.
+    pub fn new_password() -> &'static str {
+        static NEW: OnceLock<String> = OnceLock::new();
+        NEW.get_or_init(fresh_password)
+    }
+
     /// The password of the test vaults, the same for the whole run.
     pub fn password() -> &'static str {
         static PASSWORD: OnceLock<String> = OnceLock::new();
@@ -1609,23 +1615,23 @@ mod tests {
         let (mut service, _, _) = unlocked();
         assert_eq!(
             service
-                .change_password("wrong", "new password", KdfParams::MINIMUM)
+                .change_password("wrong", new_password(), KdfParams::MINIMUM)
                 .unwrap_err()
                 .code,
             IpcErrorCode::WrongPassword
         );
         assert_eq!(
             service
-                .change_password(password(), "", KdfParams::MINIMUM)
+                .change_password(password(), <&str>::default(), KdfParams::MINIMUM)
                 .unwrap_err()
                 .code,
             IpcErrorCode::InvalidInput
         );
         service
-            .change_password(password(), "new password", KdfParams::MINIMUM)
+            .change_password(password(), new_password(), KdfParams::MINIMUM)
             .unwrap();
         service.lock();
-        service.unlock("new password").unwrap();
+        service.unlock(new_password()).unwrap();
     }
 
     const LINK_SECRET: &str = "JBSWY3DPEHPK3PXP";
@@ -3033,7 +3039,7 @@ mod tests {
             device.service.biometric_enable(password()).unwrap();
             let changed = device
                 .service
-                .change_password(password(), "another password", KdfParams::MINIMUM)
+                .change_password(password(), new_password(), KdfParams::MINIMUM)
                 .unwrap();
             assert!(changed.biometric_turned_off);
             assert!(!device.phone.holds_a_wrap());
@@ -3046,9 +3052,9 @@ mod tests {
             device.service.unlock(password()).unwrap();
             device
                 .service
-                .change_password(password(), "another password", KdfParams::MINIMUM)
+                .change_password(password(), new_password(), KdfParams::MINIMUM)
                 .unwrap();
-            device.service.biometric_enable("another password").unwrap();
+            device.service.biometric_enable(new_password()).unwrap();
             device.service.lock();
             unlock_with_biometric(&mut device.service).unwrap();
         }
@@ -3058,7 +3064,7 @@ mod tests {
             let mut device = device();
             let changed = device
                 .service
-                .change_password(password(), "another password", KdfParams::MINIMUM)
+                .change_password(password(), new_password(), KdfParams::MINIMUM)
                 .unwrap();
             assert!(!changed.biometric_turned_off);
         }
@@ -3070,7 +3076,7 @@ mod tests {
             assert!(
                 device
                     .service
-                    .change_password("wrong", "another password", KdfParams::MINIMUM)
+                    .change_password("wrong", new_password(), KdfParams::MINIMUM)
                     .is_err()
             );
             device.service.lock();
@@ -3136,7 +3142,13 @@ mod tests {
             .unwrap_err();
         assert_eq!(wrong.code, IpcErrorCode::WrongPassword);
         let weak = service
-            .export_vault(password(), "short", true, false, KdfParams::MINIMUM)
+            .export_vault(
+                password(),
+                &fresh_password()[..5],
+                true,
+                false,
+                KdfParams::MINIMUM,
+            )
             .unwrap_err();
         assert_eq!(weak.code, IpcErrorCode::WeakPassword);
     }

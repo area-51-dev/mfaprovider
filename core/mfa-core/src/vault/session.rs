@@ -764,7 +764,9 @@ fn check_strength(password: &str) -> Result<(), SessionError> {
 mod tests {
     use super::super::model::Extra;
     use super::super::storage::MemoryStorage;
-    use super::super::test_support::{entry, fresh_password, id, password, CountingRng, FakeClock};
+    use super::super::test_support::{
+        entry, fresh_password, id, new_password, password, CountingRng, FakeClock,
+    };
     use super::*;
 
     type TestSession = VaultSession<MemoryStorage, FakeClock, CountingRng>;
@@ -920,7 +922,7 @@ mod tests {
         let (mut session, storage, _) = created(LockPolicy::default());
         let before = storage.bytes();
         assert_eq!(
-            session.change_password(password(), "Password1!", kdf()),
+            session.change_password(password(), &fresh_password()[..5], kdf()),
             Err(SessionError::WeakPassword)
         );
         assert_eq!(storage.bytes(), before);
@@ -998,7 +1000,7 @@ mod tests {
         assert_eq!(session.edit(|_| ()), Err(SessionError::Locked));
         assert_eq!(session.save(), Err(SessionError::Locked));
         assert_eq!(
-            session.change_password(password(), "x", kdf()),
+            session.change_password(password(), &fresh_password()[..5], kdf()),
             Err(SessionError::Locked)
         );
         session.lock();
@@ -1620,10 +1622,10 @@ mod tests {
         let old_key = session.export_key(password()).unwrap();
 
         session
-            .change_password(password(), "a brand new password", kdf())
+            .change_password(password(), new_password(), kdf())
             .unwrap();
 
-        let new_key = session.export_key("a brand new password").unwrap();
+        let new_key = session.export_key(new_password()).unwrap();
         assert_ne!(*new_key, *old_key);
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
         assert!(restarted.unlock(password()).is_err());
@@ -1631,7 +1633,7 @@ mod tests {
             restarted.unlock_with_key(&old_key),
             Err(SessionError::Vault(VaultError::UnwrapFailed))
         );
-        restarted.unlock("a brand new password").unwrap();
+        restarted.unlock(new_password()).unwrap();
         assert_eq!(entry_count(&mut restarted), 1);
     }
 
@@ -1643,12 +1645,12 @@ mod tests {
         storage.set_failing(false);
 
         session
-            .change_password(password(), "new one", kdf())
+            .change_password(password(), new_password(), kdf())
             .unwrap();
 
         assert!(!session.is_dirty());
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
-        restarted.unlock("new one").unwrap();
+        restarted.unlock(new_password()).unwrap();
         assert_eq!(entry_count(&mut restarted), 1);
     }
 
@@ -1656,11 +1658,11 @@ mod tests {
     fn the_session_keeps_working_after_a_password_change() {
         let (mut session, storage, clock) = created(LockPolicy::default());
         session
-            .change_password(password(), "new one", kdf())
+            .change_password(password(), new_password(), kdf())
             .unwrap();
         session.edit(|data| data.entries.push(entry(2))).unwrap();
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
-        restarted.unlock("new one").unwrap();
+        restarted.unlock(new_password()).unwrap();
         assert_eq!(entry_count(&mut restarted), 1);
     }
 
@@ -1669,7 +1671,7 @@ mod tests {
         let (mut session, storage, _) = created(LockPolicy::default());
         let before = storage.bytes();
         assert_eq!(
-            session.change_password("not the password", "new one", kdf()),
+            session.change_password("not the password", new_password(), kdf()),
             Err(SessionError::Vault(VaultError::UnwrapFailed))
         );
         assert_eq!(storage.bytes(), before);
@@ -1681,7 +1683,7 @@ mod tests {
         let before = storage.bytes();
         storage.set_failing(true);
         assert!(matches!(
-            session.change_password(password(), "new one", kdf()),
+            session.change_password(password(), new_password(), kdf()),
             Err(SessionError::Storage(_))
         ));
         storage.set_failing(false);
