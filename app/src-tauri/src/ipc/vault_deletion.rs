@@ -36,16 +36,16 @@ impl<S: Storage, C: Clock + Clone, R: Rng> VaultService<S, C, R> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::service::test_support::{PASSWORD, unlocked};
+    use super::super::service::test_support::{fresh_password, password, unlocked};
 
     #[test]
     fn deleting_needs_the_password_and_leaves_the_app_without_a_vault() {
         let (mut service, storage, _clock) = unlocked();
 
-        assert!(service.delete_vault("not the password").is_err());
+        assert!(service.delete_vault(&fresh_password()).is_err());
         assert!(service.status().unwrap().exists);
 
-        service.delete_vault(PASSWORD).unwrap();
+        service.delete_vault(password()).unwrap();
 
         assert_eq!(storage.bytes(), None);
         assert!(!service.status().unwrap().exists);

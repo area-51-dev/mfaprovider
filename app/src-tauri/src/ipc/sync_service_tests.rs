@@ -6,7 +6,7 @@ use tempfile::TempDir;
 
 use super::error::IpcErrorCode;
 use super::service::test_support::{
-    CountingRng, PASSWORD, TestClock, TestService, totp_request, unlocked,
+    CountingRng, TestClock, TestService, password, totp_request, unlocked,
 };
 
 /// A service held for the whole call, standing in for the app's locked one.
@@ -52,7 +52,9 @@ fn device_with_other_keys() -> Device {
         TestClock(std::rc::Rc::new(std::cell::Cell::new(0))),
     );
     let mut service = TestService::new(storage.clone(), clock.clone(), CountingRng(9));
-    service.create_vault(PASSWORD, KdfParams::MINIMUM).unwrap();
+    service
+        .create_vault(password(), KdfParams::MINIMUM)
+        .unwrap();
     Device {
         service,
         clock,
@@ -263,7 +265,7 @@ fn the_secret_and_turning_off_need_the_device_password() {
     assert_eq!(
         first
             .service
-            .sync_reveal_secret(&target, PASSWORD)
+            .sync_reveal_secret(&target, password())
             .unwrap()
             .sync_secret_text,
         secret
@@ -274,7 +276,7 @@ fn the_secret_and_turning_off_need_the_device_password() {
     );
     first
         .service
-        .sync_turn_off(&target, PASSWORD, true)
+        .sync_turn_off(&target, password(), true)
         .unwrap();
     assert!(!first.service.sync_status().unwrap().enabled);
     assert!(path.exists());
@@ -300,7 +302,7 @@ fn locking_by_any_route_drops_what_was_pending_and_the_chosen_file() {
 
         lock(&mut first);
         assert_eq!(code(first.service.sync_status()), IpcErrorCode::Locked);
-        first.service.unlock(PASSWORD).unwrap();
+        first.service.unlock(password()).unwrap();
 
         assert_eq!(
             code(first.service.sync_finish_turn_on()),
@@ -596,7 +598,7 @@ fn turning_a_target_off_keeps_or_removes_its_accounts_as_asked() {
             .unwrap();
         two.device
             .service
-            .sync_turn_off(&two.work, PASSWORD, keep)
+            .sync_turn_off(&two.work, password(), keep)
             .unwrap();
         let remaining = two.device.service.list_entries().unwrap().len();
         assert_eq!(remaining, usize::from(keep));
@@ -665,7 +667,7 @@ mod automatic {
         turn_on(&mut device, &path);
         device.service.lock();
         device.service.auto_sync_due();
-        device.service.unlock(PASSWORD).unwrap();
+        device.service.unlock(password()).unwrap();
 
         assert!(device.service.auto_sync_due());
         assert!(!device.service.auto_sync_due(), "it is running");
@@ -957,7 +959,7 @@ fn a_new_sync_password_locks_the_file_so_that_only_it_joins_a_device() {
     let target = first_target(&mut first);
 
     assert!(
-        change_sync_password(&mut first.service, &target, PASSWORD, NEW_SYNC_PASSWORD)
+        change_sync_password(&mut first.service, &target, password(), NEW_SYNC_PASSWORD)
             .unwrap()
             .wrote
     );
@@ -983,7 +985,7 @@ fn devices_that_have_joined_carry_on_after_the_change() {
     let secret = turn_on(&mut first, &path);
     join(&mut second, &path, &secret);
     let target = first_target(&mut first);
-    change_sync_password(&mut first.service, &target, PASSWORD, NEW_SYNC_PASSWORD).unwrap();
+    change_sync_password(&mut first.service, &target, password(), NEW_SYNC_PASSWORD).unwrap();
 
     second.service.add_entry(totp_request("after")).unwrap();
     sync_now(&mut second.service).unwrap();
@@ -1024,7 +1026,7 @@ fn a_short_or_weak_new_sync_password_changes_nothing() {
         code(change_sync_password(
             &mut first.service,
             &target,
-            PASSWORD,
+            password(),
             "short"
         )),
         IpcErrorCode::InvalidInput
@@ -1033,7 +1035,7 @@ fn a_short_or_weak_new_sync_password_changes_nothing() {
         code(change_sync_password(
             &mut first.service,
             &target,
-            PASSWORD,
+            password(),
             "passwordpassword"
         )),
         IpcErrorCode::WeakPassword
@@ -1065,7 +1067,7 @@ fn changing_needs_a_known_target_and_an_unlocked_vault() {
         code(change_sync_password(
             &mut first.service,
             "made-up",
-            PASSWORD,
+            password(),
             NEW_SYNC_PASSWORD
         )),
         IpcErrorCode::InvalidInput
@@ -1075,7 +1077,7 @@ fn changing_needs_a_known_target_and_an_unlocked_vault() {
         code(change_sync_password(
             &mut first.service,
             &target,
-            PASSWORD,
+            password(),
             NEW_SYNC_PASSWORD
         )),
         IpcErrorCode::Locked
@@ -1129,7 +1131,7 @@ fn a_changed_sync_password_shows_in_the_fingerprint_and_ordinary_syncs_do_not() 
         before.fingerprint
     );
 
-    change_sync_password(&mut first.service, &target, PASSWORD, NEW_SYNC_PASSWORD).unwrap();
+    change_sync_password(&mut first.service, &target, password(), NEW_SYNC_PASSWORD).unwrap();
     assert_ne!(
         fingerprint_of_target(&mut first.service, &target)
             .unwrap()
@@ -1215,7 +1217,7 @@ fn a_device_reconnects_to_the_file_after_it_was_renamed_and_syncs_again() {
     assert!(sync_target_now(&mut first.service, &target).is_err());
 
     first.service.sync_file_chosen(restored).unwrap();
-    reconnect(&mut first.service, &target, PASSWORD).unwrap();
+    reconnect(&mut first.service, &target, password()).unwrap();
 
     let status = first.service.sync_status().unwrap();
     assert!(status.targets[0].location.contains("restored"));
@@ -1253,7 +1255,7 @@ fn reconnecting_to_the_file_of_another_sync_is_refused() {
     first.service.sync_file_chosen(other_path).unwrap();
 
     assert_eq!(
-        code(reconnect(&mut first.service, &target, PASSWORD)),
+        code(reconnect(&mut first.service, &target, password())),
         IpcErrorCode::SyncOtherKey
     );
     drop(other_folder);
@@ -1267,7 +1269,7 @@ fn reconnecting_needs_a_chosen_file_that_exists_a_known_target_and_an_unlocked_v
     let target = first_target(&mut first);
 
     assert_eq!(
-        code(reconnect(&mut first.service, &target, PASSWORD)),
+        code(reconnect(&mut first.service, &target, password())),
         IpcErrorCode::InvalidInput
     );
     first
@@ -1275,16 +1277,16 @@ fn reconnecting_needs_a_chosen_file_that_exists_a_known_target_and_an_unlocked_v
         .sync_file_chosen(folder.path().join("nothing.mfasync"))
         .unwrap();
     assert_eq!(
-        code(reconnect(&mut first.service, &target, PASSWORD)),
+        code(reconnect(&mut first.service, &target, password())),
         IpcErrorCode::SyncFileMissing
     );
     assert_eq!(
-        code(reconnect(&mut first.service, "made-up", PASSWORD)),
+        code(reconnect(&mut first.service, "made-up", password())),
         IpcErrorCode::InvalidInput
     );
     first.service.lock();
     assert_eq!(
-        code(reconnect(&mut first.service, &target, PASSWORD)),
+        code(reconnect(&mut first.service, &target, password())),
         IpcErrorCode::Locked
     );
 }

@@ -764,12 +764,10 @@ fn check_strength(password: &str) -> Result<(), SessionError> {
 mod tests {
     use super::super::model::Extra;
     use super::super::storage::MemoryStorage;
-    use super::super::test_support::{entry, fresh_password, id, CountingRng, FakeClock};
+    use super::super::test_support::{entry, fresh_password, id, password, CountingRng, FakeClock};
     use super::*;
 
     type TestSession = VaultSession<MemoryStorage, FakeClock, CountingRng>;
-
-    const PASSWORD: &str = "correct horse battery staple";
 
     fn kdf() -> KdfParams {
         KdfParams::MINIMUM
@@ -782,7 +780,7 @@ mod tests {
     fn created(policy: LockPolicy) -> (TestSession, MemoryStorage, FakeClock) {
         let (storage, clock) = (MemoryStorage::new(), FakeClock::new());
         let mut session = session_over(&storage, &clock, policy);
-        session.create(PASSWORD, kdf()).unwrap();
+        session.create(password(), kdf()).unwrap();
         (session, storage, clock)
     }
 
@@ -832,10 +830,10 @@ mod tests {
     fn erasing_needs_the_password_and_leaves_no_vault() {
         let (mut session, storage, _clock) = created(LockPolicy::default());
 
-        assert!(session.erase_vault("not the password").is_err());
+        assert!(session.erase_vault(&fresh_password()).is_err());
         assert!(storage.bytes().is_some());
 
-        session.erase_vault(PASSWORD).unwrap();
+        session.erase_vault(password()).unwrap();
 
         assert_eq!(storage.bytes(), None);
         assert_eq!(storage.copies(), vec![]);
@@ -849,7 +847,7 @@ mod tests {
         storage.stick_copies();
         let new_password = fresh_password();
 
-        let left = session.change_password(PASSWORD, &new_password, kdf());
+        let left = session.change_password(password(), &new_password, kdf());
 
         assert!(left.unwrap());
         session.lock();
@@ -922,7 +920,7 @@ mod tests {
         let (mut session, storage, _) = created(LockPolicy::default());
         let before = storage.bytes();
         assert_eq!(
-            session.change_password(PASSWORD, "Password1!", kdf()),
+            session.change_password(password(), "Password1!", kdf()),
             Err(SessionError::WeakPassword)
         );
         assert_eq!(storage.bytes(), before);
@@ -947,7 +945,7 @@ mod tests {
         storage.set_failing(true);
         let mut session = session_over(&storage, &clock, LockPolicy::default());
         assert!(matches!(
-            session.create(PASSWORD, kdf()),
+            session.create(password(), kdf()),
             Err(SessionError::Storage(_))
         ));
         assert!(!session.is_unlocked());
@@ -964,7 +962,7 @@ mod tests {
         );
         assert!(!session.is_unlocked());
         assert_eq!(session.data().err(), Some(SessionError::Locked));
-        session.unlock(PASSWORD).unwrap();
+        session.unlock(password()).unwrap();
         assert!(session.is_unlocked());
     }
 
@@ -975,7 +973,7 @@ mod tests {
             &FakeClock::new(),
             LockPolicy::default(),
         );
-        assert_eq!(session.unlock(PASSWORD), Err(SessionError::NoVault));
+        assert_eq!(session.unlock(password()), Err(SessionError::NoVault));
         assert_eq!(session.vault_exists(), Ok(false));
     }
 
@@ -1000,7 +998,7 @@ mod tests {
         assert_eq!(session.edit(|_| ()), Err(SessionError::Locked));
         assert_eq!(session.save(), Err(SessionError::Locked));
         assert_eq!(
-            session.change_password(PASSWORD, "x", kdf()),
+            session.change_password(password(), "x", kdf()),
             Err(SessionError::Locked)
         );
         session.lock();
@@ -1014,7 +1012,7 @@ mod tests {
         assert!(!session.is_dirty());
 
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
-        restarted.unlock(PASSWORD).unwrap();
+        restarted.unlock(password()).unwrap();
         let data = restarted.data().unwrap();
         assert_eq!(data.entries.len(), 1);
         assert_eq!(data.entries[0].account, "user7@example.com");
@@ -1068,7 +1066,7 @@ mod tests {
         session.save().unwrap();
         assert!(!session.is_dirty());
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
-        restarted.unlock(PASSWORD).unwrap();
+        restarted.unlock(password()).unwrap();
         assert_eq!(entry_count(&mut restarted), 1);
     }
 
@@ -1080,7 +1078,7 @@ mod tests {
         session.lock();
         assert!(!session.is_dirty());
         storage.set_failing(false);
-        session.unlock(PASSWORD).unwrap();
+        session.unlock(password()).unwrap();
         assert_eq!(entry_count(&mut session), 0);
     }
 
@@ -1201,7 +1199,7 @@ mod tests {
     fn exported(session: &mut TestSession) -> Vec<u8> {
         session
             .export(
-                PASSWORD,
+                password(),
                 EXPORT_PASSWORD,
                 ExportOptions {
                     folders: true,
@@ -1244,7 +1242,7 @@ mod tests {
         let (mut session, _, _) = created(LockPolicy::default());
         assert_eq!(
             session.export(
-                PASSWORD,
+                password(),
                 "short",
                 ExportOptions {
                     folders: true,
@@ -1262,7 +1260,7 @@ mod tests {
         session.lock();
         assert_eq!(
             session.export(
-                PASSWORD,
+                password(),
                 EXPORT_PASSWORD,
                 ExportOptions {
                     folders: true,
@@ -1441,7 +1439,7 @@ mod tests {
         session.delete_entry(second).unwrap();
 
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
-        restarted.unlock(PASSWORD).unwrap();
+        restarted.unlock(password()).unwrap();
         let data = restarted.data().unwrap();
         assert_eq!(data.entries.len(), 1);
         assert_eq!(data.entries[0].account, "renamed");
@@ -1533,7 +1531,7 @@ mod tests {
             )
             .unwrap();
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
-        restarted.unlock(PASSWORD).unwrap();
+        restarted.unlock(password()).unwrap();
         let accounts: Vec<_> = restarted
             .data()
             .unwrap()
@@ -1577,7 +1575,7 @@ mod tests {
         let id = session.add_entry(new, &registry()).unwrap();
         assert_eq!(session.advance_counter(id, &registry()), Ok(1));
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
-        restarted.unlock(PASSWORD).unwrap();
+        restarted.unlock(password()).unwrap();
         let counter = restarted
             .data()
             .unwrap()
@@ -1597,12 +1595,15 @@ mod tests {
             Err(SessionError::Vault(VaultError::UnwrapFailed))
         );
         clock.advance_secs(50);
-        session.verify_password(PASSWORD).unwrap();
+        session.verify_password(password()).unwrap();
         clock.advance_secs(50);
         assert!(session.is_unlocked(), "a successful check is activity");
         assert_eq!(storage.bytes(), before);
         session.lock();
-        assert_eq!(session.verify_password(PASSWORD), Err(SessionError::Locked));
+        assert_eq!(
+            session.verify_password(password()),
+            Err(SessionError::Locked)
+        );
     }
 
     #[test]
@@ -1616,16 +1617,16 @@ mod tests {
     fn changing_the_password_encrypts_every_entry_again_under_a_new_key() {
         let (mut session, storage, clock) = created(LockPolicy::default());
         session.edit(|data| data.entries.push(entry(1))).unwrap();
-        let old_key = session.export_key(PASSWORD).unwrap();
+        let old_key = session.export_key(password()).unwrap();
 
         session
-            .change_password(PASSWORD, "a brand new password", kdf())
+            .change_password(password(), "a brand new password", kdf())
             .unwrap();
 
         let new_key = session.export_key("a brand new password").unwrap();
         assert_ne!(*new_key, *old_key);
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
-        assert!(restarted.unlock(PASSWORD).is_err());
+        assert!(restarted.unlock(password()).is_err());
         assert_eq!(
             restarted.unlock_with_key(&old_key),
             Err(SessionError::Vault(VaultError::UnwrapFailed))
@@ -1641,7 +1642,9 @@ mod tests {
         assert!(session.edit(|data| data.entries.push(entry(1))).is_err());
         storage.set_failing(false);
 
-        session.change_password(PASSWORD, "new one", kdf()).unwrap();
+        session
+            .change_password(password(), "new one", kdf())
+            .unwrap();
 
         assert!(!session.is_dirty());
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
@@ -1652,7 +1655,9 @@ mod tests {
     #[test]
     fn the_session_keeps_working_after_a_password_change() {
         let (mut session, storage, clock) = created(LockPolicy::default());
-        session.change_password(PASSWORD, "new one", kdf()).unwrap();
+        session
+            .change_password(password(), "new one", kdf())
+            .unwrap();
         session.edit(|data| data.entries.push(entry(2))).unwrap();
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
         restarted.unlock("new one").unwrap();
@@ -1676,7 +1681,7 @@ mod tests {
         let before = storage.bytes();
         storage.set_failing(true);
         assert!(matches!(
-            session.change_password(PASSWORD, "new one", kdf()),
+            session.change_password(password(), "new one", kdf()),
             Err(SessionError::Storage(_))
         ));
         storage.set_failing(false);
@@ -1684,7 +1689,7 @@ mod tests {
         session.edit(|data| data.entries.push(entry(1))).unwrap();
         session.lock();
         let mut restarted = session_over(&storage, &clock, LockPolicy::default());
-        restarted.unlock(PASSWORD).unwrap();
+        restarted.unlock(password()).unwrap();
         assert_eq!(entry_count(&mut restarted), 1);
     }
 
@@ -1698,7 +1703,7 @@ mod tests {
                 session.export_key("wrong").unwrap_err(),
                 SessionError::Vault(VaultError::UnwrapFailed)
             );
-            assert!(session.export_key(PASSWORD).is_ok());
+            assert!(session.export_key(password()).is_ok());
         }
 
         #[test]
@@ -1706,7 +1711,7 @@ mod tests {
             let (mut session, _, _) = created(LockPolicy::default());
             session.lock();
             assert_eq!(
-                session.export_key(PASSWORD).unwrap_err(),
+                session.export_key(password()).unwrap_err(),
                 SessionError::Locked
             );
         }
@@ -1715,7 +1720,7 @@ mod tests {
         fn the_exported_key_unlocks_a_locked_session_with_all_entries() {
             let (mut session, storage, clock) = created(LockPolicy::default());
             session.add_entry(new_totp("alice"), &registry()).unwrap();
-            let key = session.export_key(PASSWORD).unwrap();
+            let key = session.export_key(password()).unwrap();
             let mut fresh = session_over(&storage, &clock, LockPolicy::default());
             assert!(!fresh.is_unlocked());
             fresh.unlock_with_key(&key).unwrap();
@@ -1750,7 +1755,7 @@ mod tests {
         #[test]
         fn using_the_key_does_not_touch_the_stored_vault() {
             let (mut session, storage, clock) = created(LockPolicy::default());
-            let key = session.export_key(PASSWORD).unwrap();
+            let key = session.export_key(password()).unwrap();
             let before = storage.bytes();
             let mut fresh = session_over(&storage, &clock, LockPolicy::default());
             fresh.unlock_with_key(&key).unwrap();

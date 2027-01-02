@@ -1063,13 +1063,27 @@ fn decode_base64_within(
 #[cfg(test)]
 pub(super) mod test_support {
     use std::cell::Cell;
+    use std::collections::hash_map::RandomState;
+    use std::hash::BuildHasher;
     use std::rc::Rc;
+    use std::sync::OnceLock;
+    use std::time::Instant;
 
     use mfa_core::vault::MemoryStorage;
 
     use super::*;
 
-    pub const PASSWORD: &str = "correct horse battery staple";
+    /// A strong password made while the test runs, new at every call.
+    pub fn fresh_password() -> String {
+        let random = || RandomState::new().hash_one(Instant::now());
+        format!("{:016x}-{:016x}", random(), random())
+    }
+
+    /// The password of the test vaults, the same for the whole run.
+    pub fn password() -> &'static str {
+        static PASSWORD: OnceLock<String> = OnceLock::new();
+        PASSWORD.get_or_init(fresh_password)
+    }
 
     #[derive(Clone)]
     pub struct TestClock(pub Rc<Cell<u64>>);
@@ -1116,7 +1130,9 @@ pub(super) mod test_support {
 
     pub fn unlocked() -> (TestService, MemoryStorage, TestClock) {
         let (mut service, storage, clock) = service();
-        service.create_vault(PASSWORD, KdfParams::MINIMUM).unwrap();
+        service
+            .create_vault(password(), KdfParams::MINIMUM)
+            .unwrap();
         (service, storage, clock)
     }
 
@@ -1125,7 +1141,9 @@ pub(super) mod test_support {
     pub fn unlocked_seeded(seed: u64) -> (TestService, MemoryStorage, TestClock) {
         let (storage, clock) = (MemoryStorage::new(), TestClock(Rc::new(Cell::new(0))));
         let mut service = VaultService::new(storage.clone(), clock.clone(), CountingRng(seed));
-        service.create_vault(PASSWORD, KdfParams::MINIMUM).unwrap();
+        service
+            .create_vault(password(), KdfParams::MINIMUM)
+            .unwrap();
         (service, storage, clock)
     }
 
@@ -1190,7 +1208,9 @@ mod tests {
                 unlocked: false
             }
         );
-        service.create_vault(PASSWORD, KdfParams::MINIMUM).unwrap();
+        service
+            .create_vault(password(), KdfParams::MINIMUM)
+            .unwrap();
         assert_eq!(
             service.status().unwrap(),
             VaultStatus {
@@ -1235,7 +1255,7 @@ mod tests {
             service.unlock("wrong").unwrap_err().code,
             IpcErrorCode::WrongPassword
         );
-        service.unlock(PASSWORD).unwrap();
+        service.unlock(password()).unwrap();
     }
 
     #[test]
@@ -1335,7 +1355,7 @@ mod tests {
         assert_eq!(service.move_entry(&id, 0).unwrap_err().code, locked);
         assert_eq!(service.advance_counter(&id).unwrap_err().code, locked);
         assert_eq!(
-            service.reveal_secret(&id, PASSWORD).err().unwrap().code,
+            service.reveal_secret(&id, password()).err().unwrap().code,
             locked
         );
     }
@@ -1348,7 +1368,7 @@ mod tests {
             service.reveal_secret(&id, "wrong").err().unwrap().code,
             IpcErrorCode::WrongPassword
         );
-        let revealed = service.reveal_secret(&id, PASSWORD).unwrap();
+        let revealed = service.reveal_secret(&id, password()).unwrap();
         assert_eq!(revealed.secret_base32, "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
     }
 
@@ -1357,7 +1377,11 @@ mod tests {
         let (mut service, _, _) = unlocked();
         let missing = "00000000-0000-0000-0000-000000000000";
         assert_eq!(
-            service.reveal_secret(missing, PASSWORD).err().unwrap().code,
+            service
+                .reveal_secret(missing, password())
+                .err()
+                .unwrap()
+                .code,
             IpcErrorCode::NotFound
         );
     }
@@ -1592,13 +1616,13 @@ mod tests {
         );
         assert_eq!(
             service
-                .change_password(PASSWORD, "", KdfParams::MINIMUM)
+                .change_password(password(), "", KdfParams::MINIMUM)
                 .unwrap_err()
                 .code,
             IpcErrorCode::InvalidInput
         );
         service
-            .change_password(PASSWORD, "new password", KdfParams::MINIMUM)
+            .change_password(password(), "new password", KdfParams::MINIMUM)
             .unwrap();
         service.lock();
         service.unlock("new password").unwrap();
@@ -1708,7 +1732,7 @@ mod tests {
         assert_eq!(views[0].tags, ["work"]);
         assert_eq!(
             service
-                .reveal_secret(&id, PASSWORD)
+                .reveal_secret(&id, password())
                 .ok()
                 .unwrap()
                 .secret_base32,
@@ -1764,7 +1788,7 @@ mod tests {
         let (mut service, _, clock) = unlocked();
         service.draft_from_link(&link("alice")).unwrap();
         service.lock();
-        service.unlock(PASSWORD).unwrap();
+        service.unlock(password()).unwrap();
         assert_eq!(
             service.add_draft(0, edits("x")).unwrap_err().code,
             IpcErrorCode::NotFound
@@ -1773,7 +1797,7 @@ mod tests {
         service.draft_from_link(&link("alice")).unwrap();
         clock.advance_secs(301);
         service.tick();
-        service.unlock(PASSWORD).unwrap();
+        service.unlock(password()).unwrap();
         assert_eq!(
             service.add_draft(0, edits("x")).unwrap_err().code,
             IpcErrorCode::NotFound
@@ -1836,7 +1860,7 @@ mod tests {
         let id = service.add_draft(0, edits("alice")).unwrap();
         assert_eq!(
             service
-                .reveal_secret(&id, PASSWORD)
+                .reveal_secret(&id, password())
                 .ok()
                 .unwrap()
                 .secret_base32,
@@ -2076,7 +2100,7 @@ mod tests {
         assert_eq!(accounts(&mut service), ["a"]);
         assert_eq!(
             service
-                .reveal_secret(&existing, PASSWORD)
+                .reveal_secret(&existing, password())
                 .ok()
                 .unwrap()
                 .secret_base32,
@@ -2240,7 +2264,7 @@ mod tests {
             .preview_text(FORMAT, &export(&[("a", SECRET_X)]))
             .unwrap();
         service.lock();
-        service.unlock(PASSWORD).unwrap();
+        service.unlock(password()).unwrap();
         assert_eq!(
             service
                 .import_apply(vec![choice(0, ImportDecision::Add)], Vec::new())
@@ -2254,7 +2278,7 @@ mod tests {
             .unwrap();
         clock.advance_secs(301);
         service.tick();
-        service.unlock(PASSWORD).unwrap();
+        service.unlock(password()).unwrap();
         assert_eq!(
             service
                 .import_apply(vec![choice(0, ImportDecision::Add)], Vec::new())
@@ -2795,7 +2819,9 @@ mod tests {
             let settings = MemorySettings::default();
             let mut service = VaultService::new(storage, clock.clone(), CountingRng(1))
                 .with_biometrics(Box::new(phone.clone()), Box::new(settings.clone()));
-            service.create_vault(PASSWORD, KdfParams::MINIMUM).unwrap();
+            service
+                .create_vault(password(), KdfParams::MINIMUM)
+                .unwrap();
             Device {
                 service,
                 phone,
@@ -2811,7 +2837,7 @@ mod tests {
         fn enabled_and_locked() -> Device {
             let mut device = device();
             device.service.add_entry(totp_request("alice")).unwrap();
-            device.service.biometric_enable(PASSWORD).unwrap();
+            device.service.biometric_enable(password()).unwrap();
             device.service.lock();
             device
         }
@@ -2826,7 +2852,7 @@ mod tests {
             let status = device.service.biometric_status();
             assert!(!status.available && !status.enabled);
             assert_eq!(
-                code(device.service.biometric_enable(PASSWORD)),
+                code(device.service.biometric_enable(password())),
                 IpcErrorCode::BiometricUnavailable
             );
         }
@@ -2847,7 +2873,7 @@ mod tests {
             let mut device = device();
             device.service.lock();
             assert_eq!(
-                code(device.service.biometric_enable(PASSWORD)),
+                code(device.service.biometric_enable(password())),
                 IpcErrorCode::Locked
             );
         }
@@ -2921,7 +2947,7 @@ mod tests {
             let mut device = enabled_and_locked();
             device.phone.fail_next_prompt_with(BiometricError::Failed);
             let _ = unlock_with_biometric(&mut device.service);
-            device.service.unlock(PASSWORD).unwrap();
+            device.service.unlock(password()).unwrap();
         }
 
         #[test]
@@ -2970,7 +2996,7 @@ mod tests {
         fn typing_the_password_starts_the_period_again() {
             let mut device = enabled_and_locked();
             device.clock.advance_secs(7 * DAY_SECONDS + 1);
-            device.service.unlock(PASSWORD).unwrap();
+            device.service.unlock(password()).unwrap();
             device.service.lock();
             assert!(!device.service.biometric_status().password_due);
             unlock_with_biometric(&mut device.service).unwrap();
@@ -3004,10 +3030,10 @@ mod tests {
         #[test]
         fn a_password_change_turns_biometric_unlock_off_and_says_so() {
             let mut device = device();
-            device.service.biometric_enable(PASSWORD).unwrap();
+            device.service.biometric_enable(password()).unwrap();
             let changed = device
                 .service
-                .change_password(PASSWORD, "another password", KdfParams::MINIMUM)
+                .change_password(password(), "another password", KdfParams::MINIMUM)
                 .unwrap();
             assert!(changed.biometric_turned_off);
             assert!(!device.phone.holds_a_wrap());
@@ -3017,10 +3043,10 @@ mod tests {
         #[test]
         fn biometric_unlock_works_again_once_turned_on_with_the_new_password() {
             let mut device = enabled_and_locked();
-            device.service.unlock(PASSWORD).unwrap();
+            device.service.unlock(password()).unwrap();
             device
                 .service
-                .change_password(PASSWORD, "another password", KdfParams::MINIMUM)
+                .change_password(password(), "another password", KdfParams::MINIMUM)
                 .unwrap();
             device.service.biometric_enable("another password").unwrap();
             device.service.lock();
@@ -3032,7 +3058,7 @@ mod tests {
             let mut device = device();
             let changed = device
                 .service
-                .change_password(PASSWORD, "another password", KdfParams::MINIMUM)
+                .change_password(password(), "another password", KdfParams::MINIMUM)
                 .unwrap();
             assert!(!changed.biometric_turned_off);
         }
@@ -3040,7 +3066,7 @@ mod tests {
         #[test]
         fn a_refused_password_change_keeps_biometric_unlock() {
             let mut device = enabled_and_locked();
-            device.service.unlock(PASSWORD).unwrap();
+            device.service.unlock(password()).unwrap();
             assert!(
                 device
                     .service
@@ -3069,9 +3095,11 @@ mod tests {
             let phone = FakePhone::with_biometrics();
             let mut service = VaultService::new(storage, clock, CountingRng(1))
                 .with_biometrics(Box::new(phone.clone()), Box::new(UnwritableSettings));
-            service.create_vault(PASSWORD, KdfParams::MINIMUM).unwrap();
+            service
+                .create_vault(password(), KdfParams::MINIMUM)
+                .unwrap();
             assert_eq!(
-                code(service.biometric_enable(PASSWORD)),
+                code(service.biometric_enable(password())),
                 IpcErrorCode::StorageFailed
             );
             assert!(!phone.holds_a_wrap());
@@ -3093,7 +3121,7 @@ mod tests {
         let (mut service, _, _) = unlocked();
         service.add_entry(totp_request("a")).unwrap();
         let file = service
-            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
             .unwrap();
         let read = mfa_core::vault::read_export(EXPORT_PASSWORD, &file).unwrap();
         assert_eq!(read.entries.len(), 1);
@@ -3108,7 +3136,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(wrong.code, IpcErrorCode::WrongPassword);
         let weak = service
-            .export_vault(PASSWORD, "short", true, false, KdfParams::MINIMUM)
+            .export_vault(password(), "short", true, false, KdfParams::MINIMUM)
             .unwrap_err();
         assert_eq!(weak.code, IpcErrorCode::WeakPassword);
     }
@@ -3117,7 +3145,7 @@ mod tests {
     fn an_export_needs_an_unlocked_vault() {
         let (mut service, _, _) = service();
         let locked = service
-            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
             .unwrap_err();
         assert_eq!(locked.code, IpcErrorCode::Locked);
     }
@@ -3138,7 +3166,7 @@ mod tests {
         let entry = service.add_entry(totp_request("a")).unwrap();
         service.put_entry_in_folder(&entry, Some(&folder)).unwrap();
         let file = service
-            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
             .unwrap();
 
         let (mut other, _, _) = unlocked();
@@ -3182,7 +3210,7 @@ mod tests {
         service.put_entry_in_folder(&placed, Some(&folder)).unwrap();
         service.add_entry(totp_request("b")).unwrap();
         let file = service
-            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
             .unwrap();
 
         let (mut other, _, _) = unlocked();
@@ -3214,7 +3242,7 @@ mod tests {
         let (mut service, _, _) = unlocked();
         service.add_entry(totp_request("a")).unwrap();
         let file = service
-            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
             .unwrap();
         let (mut other, storage, _) = unlocked();
         assert_eq!(
@@ -3228,7 +3256,7 @@ mod tests {
         let vault_file = storage.bytes().unwrap();
         assert_eq!(
             other
-                .import_export_preview(&vault_file, PASSWORD)
+                .import_export_preview(&vault_file, password())
                 .unwrap_err()
                 .code,
             IpcErrorCode::InvalidInput
@@ -3253,7 +3281,13 @@ mod tests {
         let (mut service, _, _) = unlocked();
         service.add_entry(totp_request("a")).unwrap();
         let file = service
-            .export_vault(PASSWORD, EXPORT_PASSWORD, false, false, KdfParams::MINIMUM)
+            .export_vault(
+                password(),
+                EXPORT_PASSWORD,
+                false,
+                false,
+                KdfParams::MINIMUM,
+            )
             .unwrap();
         let (mut other, _, _) = unlocked();
         other.add_entry(totp_request("a")).unwrap();
@@ -3296,7 +3330,7 @@ mod tests {
         service.add_entry(totp_request("a")).unwrap();
         turned_on(&mut service, "Work");
         let file = service
-            .export_vault(PASSWORD, EXPORT_PASSWORD, true, true, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, true, true, KdfParams::MINIMUM)
             .unwrap();
         let read = mfa_core::vault::read_export(EXPORT_PASSWORD, &file).unwrap();
         assert_eq!(read.syncs.len(), 1);
@@ -3315,7 +3349,7 @@ mod tests {
             .unwrap();
         sender.add_entry(totp_request("a")).unwrap();
         let file = sender
-            .export_vault(PASSWORD, EXPORT_PASSWORD, true, true, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, true, true, KdfParams::MINIMUM)
             .unwrap();
 
         // The receiving copy already has a target of the same name, under a different id.
@@ -3351,7 +3385,7 @@ mod tests {
         let folder = sender.add_folder(work_folder()).unwrap();
         let account = sender.add_entry(totp_request("a")).unwrap();
         let file = sender
-            .export_vault(PASSWORD, EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, true, false, KdfParams::MINIMUM)
             .unwrap();
 
         // A different rng seed, so the receiver's own ids cannot be the file's.
@@ -3377,7 +3411,13 @@ mod tests {
         let (mut sender, _, _) = unlocked();
         sender.add_entry(totp_request("a")).unwrap();
         let file = sender
-            .export_vault(PASSWORD, EXPORT_PASSWORD, false, false, KdfParams::MINIMUM)
+            .export_vault(
+                password(),
+                EXPORT_PASSWORD,
+                false,
+                false,
+                KdfParams::MINIMUM,
+            )
             .unwrap();
 
         let (mut receiver, _, _) = unlocked();
@@ -3410,7 +3450,7 @@ mod tests {
         sender.add_entry(totp_request("a")).unwrap();
         turned_on(&mut sender, "Work");
         let file = sender
-            .export_vault(PASSWORD, EXPORT_PASSWORD, false, true, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, false, true, KdfParams::MINIMUM)
             .unwrap();
 
         let (mut receiver, _, _) = unlocked();
@@ -3433,7 +3473,7 @@ mod tests {
         turned_on(&mut sender, "Work");
         sender.add_entry(totp_request("a")).unwrap();
         let file = sender
-            .export_vault(PASSWORD, EXPORT_PASSWORD, false, true, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, false, true, KdfParams::MINIMUM)
             .unwrap();
 
         let (mut receiver, _, _) = unlocked();
@@ -3463,7 +3503,7 @@ mod tests {
             .unwrap();
         sender.add_entry(totp_request("a")).unwrap();
         let file = sender
-            .export_vault(PASSWORD, EXPORT_PASSWORD, true, true, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, true, true, KdfParams::MINIMUM)
             .unwrap();
 
         let (mut receiver, _, _) = unlocked();
@@ -3516,7 +3556,7 @@ mod tests {
         turned_on(&mut sender, "Work");
         sender.add_entry(totp_request("a")).unwrap();
         let file = sender
-            .export_vault(PASSWORD, EXPORT_PASSWORD, false, true, KdfParams::MINIMUM)
+            .export_vault(password(), EXPORT_PASSWORD, false, true, KdfParams::MINIMUM)
             .unwrap();
 
         let (mut receiver, _, _) = unlocked();

@@ -1,5 +1,6 @@
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use ciborium::Value;
@@ -12,6 +13,12 @@ use crate::secret::Secret;
 pub(crate) fn fresh_password() -> String {
     let random = || RandomState::new().hash_one(Instant::now());
     format!("{:016x}-{:016x}", random(), random())
+}
+
+/// The password of the test vaults, the same for the whole run.
+pub(crate) fn password() -> &'static str {
+    static PASSWORD: OnceLock<String> = OnceLock::new();
+    PASSWORD.get_or_init(fresh_password)
 }
 
 pub(crate) fn id(last: u8) -> EntryId {
