@@ -111,6 +111,7 @@ fn next_url(from: &Url, response: &mut reqwest::Response) -> Result<Url, IpcErro
 
 /// A client that goes to `addrs` for `host` and nowhere else: no proxy, which would resolve the
 /// name itself, and no redirect.
+#[cfg(desktop)]
 fn pinned_client(host: &str, addrs: &[std::net::SocketAddr]) -> Result<reqwest::Client, IpcError> {
     reqwest::Client::builder()
         .resolve_to_addrs(host, addrs)
@@ -347,10 +348,12 @@ mod tests {
         assert!(is_public("::ffff:8.8.8.8".parse().unwrap()));
     }
 
+    #[cfg(desktop)]
     const PROXY_PROBE: &str = "MFA_PROXY_PROBE_PORT";
 
     /// Runs itself in a second process with a proxy variable set, as setting one in this process
     /// would affect every other test.
+    #[cfg(desktop)]
     #[test]
     fn a_proxy_from_the_environment_is_not_used() {
         use std::io::{Read as _, Write as _};
